@@ -1,9 +1,9 @@
 <?php
 /**
- * Plugin Name: Bangladeshi Payments Mobile – MFS Gateway, QR Code, Advance COD Protection, Thermal POS Invoicing & WhatsApp Suite
+ * Plugin Name: Bangladeshi Payments Mobile
  * Plugin URI: https://devnahian.com/bangladeshi-payments-mobile/
  * Description: The ultimate enterprise WooCommerce MFS payment gateway for bKash, Nagad, Rocket, and Upay featuring offline QR codes, Advance COD fraud protection, thermal POS invoicing, and WhatsApp sales tools.
- * Version: 1.6
+ * Version: 1.6.2
  * Author: Abdullah Nahian
  * Author URI: https://devnahian.com
  * Text Domain: bangladeshi-payments-mobile
@@ -47,6 +47,10 @@ function bpm_declare_hpos_compatibility() {
  */
 add_filter( 'plugin_action_links_' . BPM_PLUGIN_BASENAME, 'bpm_settings_link' );
 function bpm_settings_link( $links ) {
+	if ( ! is_array( $links ) ) {
+		return array();
+	}
+
 	$settings_link = sprintf(
 		'<a href="%s">%s</a>',
 		esc_url( admin_url( 'admin.php?page=bangladeshi-payments-mobile' ) ),
@@ -62,25 +66,30 @@ function bpm_settings_link( $links ) {
  * ========================================================================
  */
 
-// 1. Frontend CSS
+// 1. Frontend CSS.
 add_action( 'wp_enqueue_scripts', 'bpm_enqueue_frontend_assets' );
 function bpm_enqueue_frontend_assets() {
 	$css_file = BPM_PLUGIN_DIR . 'assets/css/bpm-frontend.css';
 	$css_url  = BPM_PLUGIN_URL . 'assets/css/bpm-frontend.css';
 
 	if ( file_exists( $css_file ) ) {
+		$mtime = filemtime( $css_file );
 		wp_enqueue_style(
 			'bpm-frontend-css',
 			$css_url,
 			array(),
-			filemtime( $css_file )
+			false !== $mtime ? (string) $mtime : BPM_VERSION
 		);
 	}
 }
 
-// 2. Admin CSS
+// 2. Admin CSS.
 add_action( 'admin_enqueue_scripts', 'bpm_enqueue_admin_assets' );
 function bpm_enqueue_admin_assets() {
+	if ( ! function_exists( 'get_current_screen' ) ) {
+		return;
+	}
+
 	$screen = get_current_screen();
 
 	$allowed_screens = array(
@@ -90,14 +99,21 @@ function bpm_enqueue_admin_assets() {
 		'shop_order',
 	);
 
-	if ( ! $screen || ( false === strpos($screen->id, 'bangladeshi-payments-mobile' ) && ! in_array( $screen->id,$allowed_screens, true ) ) ) {
+	if ( ! $screen || ( false === strpos( (string) $screen->id, 'bangladeshi-payments-mobile' ) && ! in_array( $screen->id, $allowed_screens, true ) ) ) {
 		return;
 	}
 
-	$file_path = BPM_PLUGIN_DIR . 'assets/css/admin-style.css';$file_url  = BPM_PLUGIN_URL . 'assets/css/admin-style.css';
+	$file_path = BPM_PLUGIN_DIR . 'assets/css/admin-style.css';
+	$file_url  = BPM_PLUGIN_URL . 'assets/css/admin-style.css';
 
 	if ( file_exists( $file_path ) ) {
-		wp_enqueue_style( 'bpm-admin-css', $file_url, array( 'dashicons' ), filemtime($file_path ) );
+		$mtime = filemtime( $file_path );
+		wp_enqueue_style(
+			'bpm-admin-css',
+			$file_url,
+			array( 'dashicons' ),
+			false !== $mtime ? (string) $mtime : BPM_VERSION
+		);
 	}
 }
 
@@ -106,16 +122,14 @@ function bpm_enqueue_admin_assets() {
  */
 add_action( 'plugins_loaded', 'bpm_init_plugin', 15 );
 function bpm_init_plugin() {
-	// Load plugin translations.
 	load_plugin_textdomain( 'bangladeshi-payments-mobile', false, dirname( BPM_PLUGIN_BASENAME ) . '/languages' );
 
-	// Check if WooCommerce core classes are present.
 	if ( ! class_exists( 'WC_Payment_Gateway' ) ) {
 		add_action( 'admin_notices', 'bpm_woocommerce_missing_notice' );
 		return;
 	}
 
-	// 1. Load Standalone Offline SVG QR Code Generator.
+	// 1. Load Offline SVG QR Code Generator.
 	if ( file_exists( BPM_PLUGIN_DIR . 'includes/bpm-qr-generator.php' ) ) {
 		require_once BPM_PLUGIN_DIR . 'includes/bpm-qr-generator.php';
 	}
@@ -125,36 +139,36 @@ function bpm_init_plugin() {
 		require_once BPM_PLUGIN_DIR . 'includes/class-bpm-gateways.php';
 	}
 
-	// 3. Load Zilla & Upazilla Module (if present).
-	if ( file_exists( BPM_PLUGIN_DIR . 'includes/modules/class-bpm-zilla-upazilla.php' ) ) {
+	// 3. Load Bangladesh Zilla & Upazilla Module (check both possible paths).
+	if ( file_exists( BPM_PLUGIN_DIR . 'includes/class-bpm-zilla-upazilla.php' ) ) {
+		require_once BPM_PLUGIN_DIR . 'includes/class-bpm-zilla-upazilla.php';
+	} elseif ( file_exists( BPM_PLUGIN_DIR . 'includes/modules/class-bpm-zilla-upazilla.php' ) ) {
 		require_once BPM_PLUGIN_DIR . 'includes/modules/class-bpm-zilla-upazilla.php';
 	}
 
-	// 4. Load Security & Advanced Modules.
-	if ( file_exists( BPM_PLUGIN_DIR . 'includes/modules/class-bpm-partial-payment.php' ) ) {
-		require_once BPM_PLUGIN_DIR . 'includes/modules/class-bpm-partial-payment.php';
-	}
-	if ( file_exists( BPM_PLUGIN_DIR . 'includes/modules/class-bpm-ip-blocker.php' ) ) {
-		require_once BPM_PLUGIN_DIR . 'includes/modules/class-bpm-ip-blocker.php';
-	}
-	if ( file_exists( BPM_PLUGIN_DIR . 'includes/modules/class-bpm-risk-score.php' ) ) {
-		require_once BPM_PLUGIN_DIR . 'includes/modules/class-bpm-risk-score.php';
+	// 4. Load Security & Optional Modules if present.
+	$optional_modules = array(
+		'includes/modules/class-bpm-partial-payment.php',
+		'includes/modules/class-bpm-ip-blocker.php',
+		'includes/modules/class-bpm-risk-score.php',
+		'admin/bpm-thermal-invoice.php',
+		'admin/bpm-menu.php',
+	);
+
+	foreach ( $optional_modules as $rel_path ) {
+		if ( 'admin/bpm-thermal-invoice.php' === $rel_path && ! is_admin() ) {
+			continue;
+		}
+		$full_path = BPM_PLUGIN_DIR . $rel_path;
+		if ( file_exists( $full_path ) ) {
+			require_once $full_path;
+		}
 	}
 
-	// 5. Load Thermal Invoice Module for Admin.
-	if ( is_admin() && file_exists( BPM_PLUGIN_DIR . 'admin/bpm-thermal-invoice.php' ) ) {
-		require_once BPM_PLUGIN_DIR . 'admin/bpm-thermal-invoice.php';
-	}
-
-	// 6. Load Admin Tab-Based Menu Handlers.
-	if ( file_exists( BPM_PLUGIN_DIR . 'admin/bpm-menu.php' ) ) {
-		require_once BPM_PLUGIN_DIR . 'admin/bpm-menu.php';
-	}
-
-	// 7. Hook Gateways into WooCommerce.
+	// 5. Hook Gateways into WooCommerce.
 	add_filter( 'woocommerce_payment_gateways', 'bpm_add_gateways' );
 
-	// 8. Hook Dynamic Add to Cart & Place Order Button Text.
+	// 6. Hook Dynamic Add to Cart & Place Order Button Text.
 	bpm_init_button_text_filters();
 }
 
@@ -165,10 +179,17 @@ function bpm_init_plugin() {
  * @return array
  */
 function bpm_add_gateways( $gateways ) {
-	$gateways[] = 'WC_Gateway_bKash';
-	$gateways[] = 'WC_Gateway_Nagad';
-	$gateways[] = 'WC_Gateway_Rocket';
-	$gateways[] = 'WC_Gateway_Upay';
+	if ( ! is_array( $gateways ) ) {
+		$gateways = array();
+	}
+
+	$classes = array( 'WC_Gateway_bKash', 'WC_Gateway_Nagad', 'WC_Gateway_Rocket', 'WC_Gateway_Upay' );
+	foreach ( $classes as $class_name ) {
+		if ( class_exists( $class_name ) ) {
+			$gateways[] = $class_name;
+		}
+	}
+
 	return $gateways;
 }
 
@@ -177,78 +198,129 @@ function bpm_add_gateways( $gateways ) {
  */
 function bpm_init_button_text_filters() {
 	$cart_btn_text = get_option( 'bpm_custom_add_to_cart_text', '' );
-	if ( ! empty( $cart_btn_text ) ) {
-		add_filter( 'woocommerce_product_single_add_to_cart_text', 'bpm_get_custom_add_to_cart_text' );
-		add_filter( 'woocommerce_product_add_to_cart_text', 'bpm_get_custom_add_to_cart_text' );
+	if ( is_string( $cart_btn_text ) && '' !== trim( $cart_btn_text ) ) {
+		add_filter( 'woocommerce_product_single_add_to_cart_text', 'bpm_get_custom_add_to_cart_text', 25, 1 );
+		add_filter( 'woocommerce_product_add_to_cart_text', 'bpm_get_custom_add_to_cart_text', 25, 1 );
 	}
 
 	$place_order_text = get_option( 'bpm_custom_place_order_text', '' );
-	if ( ! empty( $place_order_text ) ) {
-		add_filter( 'woocommerce_order_button_text', 'bpm_get_custom_place_order_text' );
+	if ( is_string( $place_order_text ) && '' !== trim( $place_order_text ) ) {
+		add_filter( 'woocommerce_order_button_text', 'bpm_get_custom_place_order_text', 25, 1 );
 	}
 }
 
+/**
+ * Return custom Add to Cart button label.
+ *
+ * @param string $default_text Default button text.
+ * @return string
+ */
 function bpm_get_custom_add_to_cart_text( $default_text ) {
 	$custom = get_option( 'bpm_custom_add_to_cart_text', '' );
-	return ! empty( $custom ) ? esc_html( $custom ) : $default_text;
+	return ( is_string( $custom ) && '' !== trim( $custom ) ) ? wp_strip_all_tags( $custom ) : $default_text;
 }
 
+/**
+ * Return custom Place Order button label.
+ *
+ * @param string $default_text Default button text.
+ * @return string
+ */
 function bpm_get_custom_place_order_text( $default_text ) {
 	$custom = get_option( 'bpm_custom_place_order_text', '' );
-	return ! empty( $custom ) ? esc_html( $custom ) : $default_text;
+	return ( is_string( $custom ) && '' !== trim( $custom ) ) ? wp_strip_all_tags( $custom ) : $default_text;
+}
+
+/**
+ * Helper to read field enable flag consistently across old and new option keys.
+ *
+ * @param string $key     Field slug.
+ * @param string $default Default value ('yes' or 'no').
+ * @return string
+ */
+function bpm_get_field_enabled_state( $key, $default = 'yes' ) {
+	$new_val = get_option( "bpm_field_{$key}_enable", null );
+	if ( null !== $new_val ) {
+		return 'yes' === $new_val ? 'yes' : 'no';
+	}
+	$old_val = get_option( "bpm_field_{$key}", $default );
+	return 'yes' === $old_val ? 'yes' : 'no';
 }
 
 /**
  * Individual Checkout Fields Toggle Filter.
+ *
+ * @param array $fields Checkout fields array.
+ * @return array
  */
-add_filter( 'woocommerce_checkout_fields', 'bpm_apply_individual_field_toggles', 999 );
+add_filter( 'woocommerce_checkout_fields', 'bpm_apply_individual_field_toggles', 50 );
 function bpm_apply_individual_field_toggles( $fields ) {
-	// 1. Company Name
-	if ( 'no' === get_option( 'bpm_field_company', 'no' ) ) {
+	if ( ! is_array( $fields ) || ! isset( $fields['billing'] ) || ! is_array( $fields['billing'] ) ) {
+		return $fields;
+	}
+
+	if ( 'no' === bpm_get_field_enabled_state( 'company', 'no' ) ) {
 		unset( $fields['billing']['billing_company'] );
 	}
 
-	// 2. Postcode / ZIP
-	if ( 'no' === get_option( 'bpm_field_postcode', 'no' ) ) {
+	if ( 'no' === bpm_get_field_enabled_state( 'postcode', 'no' ) ) {
 		unset( $fields['billing']['billing_postcode'] );
 	}
 
-	// 3. Address Line 2
-	if ( 'no' === get_option( 'bpm_field_address_2', 'no' ) ) {
+	if ( 'no' === bpm_get_field_enabled_state( 'address_2', 'no' ) ) {
 		unset( $fields['billing']['billing_address_2'] );
 	}
 
-	// 4. Separate Last Name (Merge First & Last Name into Single Full Name field)
-	if ( 'no' === get_option( 'bpm_field_last_name', 'no' ) ) {
+	if ( 'no' === bpm_get_field_enabled_state( 'last_name', 'yes' ) ) {
 		unset( $fields['billing']['billing_last_name'] );
-		if ( isset( $fields['billing']['billing_first_name'] ) ) {
+		if ( isset( $fields['billing']['billing_first_name'] ) && is_array( $fields['billing']['billing_first_name'] ) ) {
 			$fields['billing']['billing_first_name']['label'] = __( 'Full Name (পুরো নাম)', 'bangladeshi-payments-mobile' );
 			$fields['billing']['billing_first_name']['class'] = array( 'form-row-wide' );
 		}
 	}
 
-	// 5. Email Address
-	if ( 'no' === get_option( 'bpm_field_email', 'yes' ) ) {
+	if ( 'no' === bpm_get_field_enabled_state( 'email', 'yes' ) ) {
 		unset( $fields['billing']['billing_email'] );
 	}
 
-	// 6. Order Notes
-	if ( 'no' === get_option( 'bpm_field_order_notes', 'yes' ) ) {
-		add_filter( 'woocommerce_enable_order_comments', '__return_false' );
+	if ( 'no' === bpm_get_field_enabled_state( 'order_notes', 'yes' ) ) {
+		add_filter( 'woocommerce_enable_order_comments', '__return_false', 20 );
 	}
 
 	return $fields;
 }
 
 /**
- * Skip Email Validation on Checkout if Email Field is Disabled.
+ * Make billing_email non-required when hidden on classic checkout.
+ *
+ * @param array $fields Required checkout fields.
+ * @return array
+ */
+add_filter( 'woocommerce_checkout_required_fields', 'bpm_make_email_optional_if_hidden' );
+function bpm_make_email_optional_if_hidden( $fields ) {
+	if ( 'no' === bpm_get_field_enabled_state( 'email', 'yes' ) && is_array( $fields ) ) {
+		unset( $fields['billing_email'] );
+	}
+	return $fields;
+}
+
+/**
+ * Provide fallback email only during classic checkout processing if field is hidden & empty.
  */
 add_action( 'woocommerce_checkout_process', 'bpm_skip_email_validation_if_hidden' );
 function bpm_skip_email_validation_if_hidden() {
-	if ( 'no' === get_option( 'bpm_field_email', 'yes' ) ) {
-		if ( empty( $_POST['billing_email'] ) ) {
-			$_POST['billing_email'] = 'no-email-' . time() . '@checkout.local';
-		}
+	if ( ! isset( $_POST['woocommerce-process-checkout-nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['woocommerce-process-checkout-nonce'] ) ), 'woocommerce-process_checkout' ) ) {
+		return;
+	}
+
+	if ( 'no' !== bpm_get_field_enabled_state( 'email', 'yes' ) ) {
+		return;
+	}
+
+	if ( empty( $_POST['billing_email'] ) ) {
+		$host = wp_parse_url( home_url(), PHP_URL_HOST );
+		$host = is_string( $host ) && '' !== $host ? preg_replace( '/[^a-z0-9.-]/i', '', $host ) : 'example.com';
+		$_POST['billing_email'] = sanitize_email( 'guest-' . wp_generate_password( 8, false, false ) . '@' . $host );
 	}
 }
 
@@ -262,9 +334,9 @@ function bpm_render_delivery_notice_banner() {
 	}
 
 	$notice = get_option( 'bpm_delivery_notice_text', '' );
-	if ( ! empty( $notice ) ) {
-		echo '<div class="bpm-delivery-notice-banner">';
-		echo '📢 ' . esc_html( $notice );
+	if ( is_string( $notice ) && '' !== trim( $notice ) ) {
+		echo '<div class="bpm-delivery-notice-banner" role="status" aria-live="polite">';
+		echo '📢 ' . wp_kses_post( $notice );
 		echo '</div>';
 	}
 }
@@ -280,36 +352,65 @@ function bpm_apply_gateway_fee( $cart ) {
 		return;
 	}
 
-	$chosen_gateway = WC()->session ? WC()->session->get( 'chosen_payment_method' ) : '';
-	$supported      = array(
-		'bkash'  => array( 'title' => 'bKash Fee',  'rate' => 1.85 ),
-		'nagad'  => array( 'title' => 'Nagad Fee',  'rate' => 1.40 ),
-		'rocket' => array( 'title' => 'Rocket Fee', 'rate' => 1.80 ),
-		'upay'   => array( 'title' => 'Upay Fee',   'rate' => 1.40 ),
+	if ( ! $cart instanceof WC_Cart || ( method_exists( $cart, 'is_empty' ) && $cart->is_empty() ) ) {
+		return;
+	}
+
+	if ( ! function_exists( 'WC' ) || ! WC()->session ) {
+		return;
+	}
+
+	$chosen_gateway = WC()->session->get( 'chosen_payment_method' );
+	if ( ! is_string( $chosen_gateway ) || '' === $chosen_gateway ) {
+		return;
+	}
+
+	$supported = array(
+		'bkash'  => array(
+			'title' => __( 'bKash Fee', 'bangladeshi-payments-mobile' ),
+			'rate'  => 1.85,
+		),
+		'nagad'  => array(
+			'title' => __( 'Nagad Fee', 'bangladeshi-payments-mobile' ),
+			'rate'  => 1.40,
+		),
+		'rocket' => array(
+			'title' => __( 'Rocket Fee', 'bangladeshi-payments-mobile' ),
+			'rate'  => 1.80,
+		),
+		'upay'   => array(
+			'title' => __( 'Upay Fee', 'bangladeshi-payments-mobile' ),
+			'rate'  => 1.40,
+		),
 	);
 
 	if ( ! isset( $supported[ $chosen_gateway ] ) ) {
 		return;
 	}
 
-	$gateways = WC()->payment_gateways ? WC()->payment_gateways->payment_gateways() : array();
-	if ( ! isset( $gateways[ $chosen_gateway ] ) ) {
+	$gateway_settings = get_option( 'woocommerce_' . $chosen_gateway . '_settings', array() );
+	if ( ! is_array( $gateway_settings ) ) {
 		return;
 	}
 
-	$gateway      = $gateways[ $chosen_gateway ];
-	$apply_charge = method_exists( $gateway, 'get_option' ) && 'yes' === $gateway->get_option( 'apply_charge', 'no' );
-
+	$apply_charge = isset( $gateway_settings['apply_charge'] ) && 'yes' === $gateway_settings['apply_charge'];
 	if ( ! $apply_charge ) {
 		return;
 	}
 
-	$custom_rate   = (float) $gateway->get_option( 'wallet_charge', $supported[ $chosen_gateway ]['rate'] );
+	$custom_rate = isset( $gateway_settings['wallet_charge'] ) && '' !== $gateway_settings['wallet_charge']
+		? (float) $gateway_settings['wallet_charge']
+		: (float) $supported[ $chosen_gateway ]['rate'];
+
+	if ( $custom_rate <= 0 ) {
+		return;
+	}
+
 	$cart_subtotal = (float) $cart->get_subtotal();
 	$fee_amount    = ( $cart_subtotal * $custom_rate ) / 100;
 
 	if ( $fee_amount > 0 ) {
-		$cart->add_fee( esc_html( $supported[ $chosen_gateway ]['title'] ), $fee_amount, false );
+		$cart->add_fee( $supported[ $chosen_gateway ]['title'], $fee_amount, false );
 	}
 }
 
@@ -346,7 +447,7 @@ function bpm_woocommerce_missing_notice() {
 		</p>
 		<p style="margin: 0;">
 			<a href="<?php echo esc_url( $action_url ); ?>" class="button button-primary">
-				<?php echo $button_text; ?>
+				<?php echo esc_html( $button_text ); ?>
 			</a>
 		</p>
 	</div>

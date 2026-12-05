@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Master List of All Standard Checkout Fields.
- * All toggles default to disabled ('no') by default.
+ * Core billing fields default to enabled ('yes') so checkout works immediately on activation.
  *
  * @return array
  */
@@ -22,8 +22,8 @@ function bpm_get_all_checkout_field_definitions() {
 			'title'      => __( 'First Name / Full Name', 'bangladeshi-payments-mobile' ),
 			'section'    => 'billing',
 			'wc_key'     => 'billing_first_name',
-			'def_enable' => 'no',
-			'def_req'    => 'no',
+			'def_enable' => 'yes',
+			'def_req'    => 'yes',
 			'def_label'  => 'নাম (Full Name)',
 			'def_ph'     => 'আপনার পুরো নাম লিখুন',
 		),
@@ -31,7 +31,7 @@ function bpm_get_all_checkout_field_definitions() {
 			'title'      => __( 'Last Name', 'bangladeshi-payments-mobile' ),
 			'section'    => 'billing',
 			'wc_key'     => 'billing_last_name',
-			'def_enable' => 'no',
+			'def_enable' => 'yes',
 			'def_req'    => 'no',
 			'def_label'  => 'নামের শেষ অংশ (Last Name)',
 			'def_ph'     => '',
@@ -40,8 +40,8 @@ function bpm_get_all_checkout_field_definitions() {
 			'title'      => __( 'Phone Number', 'bangladeshi-payments-mobile' ),
 			'section'    => 'billing',
 			'wc_key'     => 'billing_phone',
-			'def_enable' => 'no',
-			'def_req'    => 'no',
+			'def_enable' => 'yes',
+			'def_req'    => 'yes',
 			'def_label'  => 'মোবাইল নম্বর (Phone)',
 			'def_ph'     => '017XXXXXXXX',
 		),
@@ -49,7 +49,7 @@ function bpm_get_all_checkout_field_definitions() {
 			'title'      => __( 'Email Address', 'bangladeshi-payments-mobile' ),
 			'section'    => 'billing',
 			'wc_key'     => 'billing_email',
-			'def_enable' => 'no',
+			'def_enable' => 'yes',
 			'def_req'    => 'no',
 			'def_label'  => 'ইমেইল অ্যাড্রেস (Email)',
 			'def_ph'     => 'example@mail.com',
@@ -76,8 +76,8 @@ function bpm_get_all_checkout_field_definitions() {
 			'title'      => __( 'Street Address (Line 1)', 'bangladeshi-payments-mobile' ),
 			'section'    => 'billing',
 			'wc_key'     => 'billing_address_1',
-			'def_enable' => 'no',
-			'def_req'    => 'no',
+			'def_enable' => 'yes',
+			'def_req'    => 'yes',
 			'def_label'  => 'সম্পূর্ণ ঠিকানা (Full Address)',
 			'def_ph'     => 'বাসা/রোড নম্বর, এলাকা ও থানার নাম',
 		),
@@ -89,6 +89,24 @@ function bpm_get_all_checkout_field_definitions() {
 			'def_req'    => 'no',
 			'def_label'  => 'ফ্ল্যাট / অ্যাপার্টমেন্ট নম্বর',
 			'def_ph'     => 'অ্যাপার্টমেন্ট, স্যুট, ইউনিট ইত্যাদি (ঐচ্ছিক)',
+		),
+		'zilla'       => array(
+			'title'      => __( 'District / Zilla (জেলা)', 'bangladeshi-payments-mobile' ),
+			'section'    => 'billing',
+			'wc_key'     => 'bpm_zilla',
+			'def_enable' => 'yes',
+			'def_req'    => 'yes',
+			'def_label'  => 'জেলা (Zilla)',
+			'def_ph'     => 'জেলা নির্বাচন করুন (Select Zilla)',
+		),
+		'upazilla'    => array(
+			'title'      => __( 'Upazilla / Thana (উপজেলা)', 'bangladeshi-payments-mobile' ),
+			'section'    => 'billing',
+			'wc_key'     => 'bpm_upazilla',
+			'def_enable' => 'yes',
+			'def_req'    => 'yes',
+			'def_label'  => 'উপজেলা / থানা (Upazilla)',
+			'def_ph'     => 'উপজেলা / থানা নির্বাচন করুন (Select Upazilla)',
 		),
 		'city'        => array(
 			'title'      => __( 'Town / City', 'bangladeshi-payments-mobile' ),
@@ -121,7 +139,7 @@ function bpm_get_all_checkout_field_definitions() {
 			'title'      => __( 'Order Notes / Comments', 'bangladeshi-payments-mobile' ),
 			'section'    => 'order',
 			'wc_key'     => 'order_comments',
-			'def_enable' => 'no',
+			'def_enable' => 'yes',
 			'def_req'    => 'no',
 			'def_label'  => 'অর্ডার সংক্রান্ত নির্দেশনা (Order Notes)',
 			'def_ph'     => 'ডেলিভারি সংক্রান্ত কোনো বিশেষ নির্দেশনা থাকলে লিখুন',
@@ -142,26 +160,28 @@ function bpm_save_checkout_settings() {
 	if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['bpm_checkout_settings_nonce'] ) ), 'bpm_save_checkout_settings_action' ) ) {
 		return array(
 			'type'    => 'error',
-			'title'   => __( 'Verification Failed', 'bangladeshi-payments-mobile' ),
-			'message' => __( 'Security validation failed. Please refresh the page.', 'bangladeshi-payments-mobile' ),
+			'title'   => __( 'Error (ত্রুটি)', 'bangladeshi-payments-mobile' ),
+			'message' => __( 'Security check failed. Please refresh the page and try again.', 'bangladeshi-payments-mobile' ),
 		);
 	}
 
 	if ( ! current_user_can( 'manage_woocommerce' ) && ! current_user_can( 'manage_options' ) ) {
 		return array(
 			'type'    => 'error',
-			'title'   => __( 'Access Denied', 'bangladeshi-payments-mobile' ),
-			'message' => __( 'Unauthorized user permissions.', 'bangladeshi-payments-mobile' ),
+			'title'   => __( 'Permission Denied', 'bangladeshi-payments-mobile' ),
+			'message' => __( 'You do not have permission to change these settings.', 'bangladeshi-payments-mobile' ),
 		);
 	}
 
-	// 1. Layout & Direct Checkout.
-	$enable_2col_layout = isset( $_POST['bpm_enable_2col_checkout'] ) ? 'yes' : 'no';
-	$add_to_cart_text   = isset( $_POST['bpm_custom_add_to_cart_text'] ) ? sanitize_text_field( wp_unslash( $_POST['bpm_custom_add_to_cart_text'] ) ) : '';
-	$place_order_text   = isset( $_POST['bpm_custom_place_order_text'] ) ? sanitize_text_field( wp_unslash( $_POST['bpm_custom_place_order_text'] ) ) : '';
-	$skip_cart_page     = isset( $_POST['bpm_skip_cart_page'] ) ? 'yes' : 'no';
+	// 1. Layout, BD Location Filter & Direct Checkout.
+	$enable_2col_layout     = isset( $_POST['bpm_enable_2col_checkout'] ) ? 'yes' : 'no';
+	$enable_bd_location_flt = isset( $_POST['bpm_enable_bd_zilla_upazilla'] ) ? 'yes' : 'no';
+	$add_to_cart_text       = isset( $_POST['bpm_custom_add_to_cart_text'] ) ? sanitize_text_field( wp_unslash( $_POST['bpm_custom_add_to_cart_text'] ) ) : '';
+	$place_order_text       = isset( $_POST['bpm_custom_place_order_text'] ) ? sanitize_text_field( wp_unslash( $_POST['bpm_custom_place_order_text'] ) ) : '';
+	$skip_cart_page         = isset( $_POST['bpm_skip_cart_page'] ) ? 'yes' : 'no';
 
 	update_option( 'bpm_enable_2col_checkout', $enable_2col_layout );
+	update_option( 'bpm_enable_bd_zilla_upazilla', $enable_bd_location_flt );
 	update_option( 'bpm_custom_add_to_cart_text', $add_to_cart_text );
 	update_option( 'bpm_custom_place_order_text', $place_order_text );
 	update_option( 'bpm_skip_cart_page', $skip_cart_page );
@@ -170,10 +190,11 @@ function bpm_save_checkout_settings() {
 	$field_definitions = bpm_get_all_checkout_field_definitions();
 
 	foreach ( array_keys( $field_definitions ) as $field_key ) {
-		$enabled  = isset( $_POST[ "bpm_field_{$field_key}_enable" ] ) ? 'yes' : 'no';
-		$required = isset( $_POST[ "bpm_field_{$field_key}_required" ] ) ? 'yes' : 'no';
-		$label    = isset( $_POST[ "bpm_field_{$field_key}_label" ] ) ? sanitize_text_field( wp_unslash( $_POST[ "bpm_field_{$field_key}_label" ] ) ) : '';
-		$ph       = isset( $_POST[ "bpm_field_{$field_key}_placeholder" ] ) ? sanitize_text_field( wp_unslash( $_POST[ "bpm_field_{$field_key}_placeholder" ] ) ) : '';
+		$field_key = sanitize_key( $field_key );
+		$enabled   = isset( $_POST[ "bpm_field_{$field_key}_enable" ] ) ? 'yes' : 'no';
+		$required  = ( 'yes' === $enabled && isset( $_POST[ "bpm_field_{$field_key}_required" ] ) ) ? 'yes' : 'no';
+		$label     = isset( $_POST[ "bpm_field_{$field_key}_label" ] ) ? sanitize_text_field( wp_unslash( $_POST[ "bpm_field_{$field_key}_label" ] ) ) : '';
+		$ph        = isset( $_POST[ "bpm_field_{$field_key}_placeholder" ] ) ? sanitize_text_field( wp_unslash( $_POST[ "bpm_field_{$field_key}_placeholder" ] ) ) : '';
 
 		update_option( "bpm_field_{$field_key}_enable", $enabled );
 		update_option( "bpm_field_{$field_key}_required", $required );
@@ -183,7 +204,7 @@ function bpm_save_checkout_settings() {
 
 	// 3. Cart Enhancements.
 	$enable_free_shipping_bar = isset( $_POST['bpm_enable_free_shipping_bar'] ) ? 'yes' : 'no';
-	$free_shipping_min_amount = isset( $_POST['bpm_free_shipping_min_amount'] ) ? absint( $_POST['bpm_free_shipping_min_amount'] ) : 2000;
+	$free_shipping_min_amount = isset( $_POST['bpm_free_shipping_min_amount'] ) ? max( 0, absint( wp_unslash( $_POST['bpm_free_shipping_min_amount'] ) ) ) : 2000;
 	$enable_sticky_cart_btn   = isset( $_POST['bpm_enable_sticky_cart_btn'] ) ? 'yes' : 'no';
 	$enable_bangla_converter  = isset( $_POST['bpm_enable_bangla_converter'] ) ? 'yes' : 'no';
 
@@ -194,8 +215,8 @@ function bpm_save_checkout_settings() {
 
 	return array(
 		'type'    => 'success',
-		'title'   => __( 'Settings Saved!', 'bangladeshi-payments-mobile' ),
-		'message' => __( 'All checkout fields, layout, and cart options updated successfully.', 'bangladeshi-payments-mobile' ),
+		'title'   => __( 'Saved (সেভ হয়েছে)', 'bangladeshi-payments-mobile' ),
+		'message' => __( 'Checkout, Zilla/Upazilla filter, fields, and cart settings have been saved.', 'bangladeshi-payments-mobile' ),
 	);
 }
 
@@ -205,14 +226,14 @@ function bpm_save_checkout_settings() {
 function bpm_render_checkout_settings_tab() {
 	$save_notice = bpm_save_checkout_settings();
 
-	// Default everything disabled ('no' / empty)
-	$enable_2col_layout = get_option( 'bpm_enable_2col_checkout', 'no' );
-	$add_to_cart_text   = get_option( 'bpm_custom_add_to_cart_text', '' );
-	$place_order_text   = get_option( 'bpm_custom_place_order_text', '' );
-	$skip_cart_page     = get_option( 'bpm_skip_cart_page', 'no' );
+	$enable_2col_layout     = get_option( 'bpm_enable_2col_checkout', 'no' );
+	$enable_bd_location_flt = get_option( 'bpm_enable_bd_zilla_upazilla', 'yes' );
+	$add_to_cart_text       = get_option( 'bpm_custom_add_to_cart_text', '' );
+	$place_order_text       = get_option( 'bpm_custom_place_order_text', '' );
+	$skip_cart_page         = get_option( 'bpm_skip_cart_page', 'no' );
 
 	$enable_free_shipping_bar = get_option( 'bpm_enable_free_shipping_bar', 'no' );
-	$free_shipping_min_amount = get_option( 'bpm_free_shipping_min_amount', 2000 );
+	$free_shipping_min_amount = absint( get_option( 'bpm_free_shipping_min_amount', 2000 ) );
 	$enable_sticky_cart_btn   = get_option( 'bpm_enable_sticky_cart_btn', 'no' );
 	$enable_bangla_converter  = get_option( 'bpm_enable_bangla_converter', 'no' );
 
@@ -224,6 +245,7 @@ function bpm_render_checkout_settings_tab() {
 			--bpm-slate-800: #1e293b;
 			--bpm-slate-700: #334155;
 			--bpm-slate-600: #475569;
+			--bpm-slate-500: #64748b;
 			--bpm-slate-400: #94a3b8;
 			--bpm-slate-300: #cbd5e1;
 			--bpm-slate-200: #e2e8f0;
@@ -241,12 +263,11 @@ function bpm_render_checkout_settings_tab() {
 			--bpm-indigo-50:   #eef2ff;
 		}
 
-		/* Top Toast Notification */
 		.bpm-top-toast-anchor {
 			position: fixed;
 			top: 48px;
 			right: 32px;
-			z-index: 9999999;
+			z-index: 99999;
 			pointer-events: none;
 		}
 
@@ -292,7 +313,6 @@ function bpm_render_checkout_settings_tab() {
 		.bpm-toast-close:hover { color: #0f172a; background: #f1f5f9; }
 		.bpm-toast-close svg { width: 15px; height: 15px; stroke: currentColor; stroke-width: 2.2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 
-		/* Shell & Layout */
 		.bpm-checkout-shell {
 			max-width: 1440px;
 			margin: 10px 0 35px 0;
@@ -352,7 +372,6 @@ function bpm_render_checkout_settings_tab() {
 		.bpm-card-header h2 { font-size: 15px; font-weight: 700; margin: 0; color: var(--bpm-slate-900); }
 		.bpm-card-header p { margin: 3px 0 0; font-size: 12px; color: var(--bpm-slate-600); }
 
-		/* Toggle Rows */
 		.bpm-toggle-row {
 			display: flex;
 			align-items: center;
@@ -401,7 +420,26 @@ function bpm_render_checkout_settings_tab() {
 		.bpm-switch input:checked.bpm-amber-switch + .bpm-slider { background-color: var(--bpm-amber-600); }
 		.bpm-switch input:checked + .bpm-slider:before { transform: translateX(20px); }
 
-		/* Inputs & Fields */
+		.bpm-switch-sm {
+			width: 36px;
+			height: 20px;
+		}
+		.bpm-switch-sm .bpm-slider:before {
+			height: 14px;
+			width: 14px;
+			left: 3px;
+			bottom: 3px;
+		}
+		.bpm-switch-sm input:checked + .bpm-slider {
+			background-color: var(--bpm-emerald-600);
+		}
+		.bpm-switch-sm input:checked.bpm-req-switch + .bpm-slider {
+			background-color: var(--bpm-blue-600);
+		}
+		.bpm-switch-sm input:checked + .bpm-slider:before {
+			transform: translateX(16px);
+		}
+
 		.bpm-form-group { margin-bottom: 16px; }
 		.bpm-label { display: block; font-weight: 700; font-size: 11.5px; color: var(--bpm-slate-700); margin-bottom: 6px; text-transform: uppercase; }
 		.bpm-input-field, .bpm-textarea-field {
@@ -431,7 +469,6 @@ function bpm_render_checkout_settings_tab() {
 
 		.bpm-preset-tag:hover { background: var(--bpm-blue-50); color: var(--bpm-blue-600); border-color: var(--bpm-blue-200); }
 
-		/* Granular Field Customizer Card Rows */
 		.bpm-field-row-card {
 			background: var(--bpm-slate-50);
 			border: 1px solid var(--bpm-slate-200);
@@ -444,7 +481,9 @@ function bpm_render_checkout_settings_tab() {
 			display: flex;
 			align-items: center;
 			justify-content: space-between;
-			margin-bottom: 10px;
+			gap: 12px;
+			flex-wrap: wrap;
+			margin-bottom: 12px;
 		}
 
 		.bpm-field-row-title {
@@ -456,16 +495,17 @@ function bpm_render_checkout_settings_tab() {
 		.bpm-field-row-switches {
 			display: flex;
 			align-items: center;
-			gap: 16px;
+			gap: 18px;
+			flex-wrap: wrap;
 		}
 
 		.bpm-mini-switch-label {
-			display: flex;
+			display: inline-flex;
 			align-items: center;
-			gap: 6px;
-			font-size: 11.5px;
+			gap: 8px;
+			font-size: 12px;
 			font-weight: 600;
-			color: var(--bpm-slate-600);
+			color: var(--bpm-slate-700);
 			cursor: pointer;
 		}
 
@@ -473,6 +513,10 @@ function bpm_render_checkout_settings_tab() {
 			display: grid;
 			grid-template-columns: 1fr 1fr;
 			gap: 10px;
+		}
+
+		@media (max-width: 640px) {
+			.bpm-field-inputs-grid { grid-template-columns: 1fr; }
 		}
 
 		.bpm-field-input-wrap label {
@@ -514,10 +558,9 @@ function bpm_render_checkout_settings_tab() {
 	</style>
 
 	<div class="bpm-checkout-shell">
-		<?php if ( ! empty( $save_notice ) ) : ?>
-			<!-- Top-Anchored Floating Notification -->
+		<?php if ( ! empty( $save_notice ) && is_array( $save_notice ) ) : ?>
 			<div class="bpm-top-toast-anchor">
-				<div class="bpm-top-toast bpm-toast-<?php echo esc_attr( $save_notice['type'] ); ?>" id="bpm_save_toast">
+				<div class="bpm-top-toast bpm-toast-<?php echo esc_attr( $save_notice['type'] ); ?>" id="bpm_save_toast" role="status" aria-live="polite">
 					<div class="bpm-toast-body">
 						<div class="bpm-toast-icon-box">
 							<?php if ( 'success' === $save_notice['type'] ) : ?>
@@ -531,7 +574,7 @@ function bpm_render_checkout_settings_tab() {
 							<p class="bpm-toast-desc"><?php echo esc_html( $save_notice['message'] ); ?></p>
 						</div>
 					</div>
-					<button type="button" class="bpm-toast-close" onclick="document.getElementById('bpm_save_toast').remove();" aria-label="<?php esc_attr_e( 'Close', 'bangladeshi-payments-mobile' ); ?>">
+					<button type="button" class="bpm-toast-close" id="bpm_checkout_toast_close" aria-label="<?php esc_attr_e( 'Close', 'bangladeshi-payments-mobile' ); ?>">
 						<svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
 					</button>
 				</div>
@@ -542,24 +585,23 @@ function bpm_render_checkout_settings_tab() {
 			<?php wp_nonce_field( 'bpm_save_checkout_settings_action', 'bpm_checkout_settings_nonce' ); ?>
 
 			<div class="bpm-settings-2col">
-				<!-- Left Column: Checkout Layout & All Checkout Fields -->
+				<!-- Left Column: Checkout Layout, BD Location Filter & Checkout Fields -->
 				<div>
 					<div class="bpm-setting-card">
 						<div class="bpm-card-header">
 							<div class="bpm-icon-badge bpm-icon-blue">
-								<svg class="bpm-header-svg" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
+								<svg class="bpm-header-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
 							</div>
 							<div>
-								<h2>1. Checkout Layout & Full Field Customizer</h2>
-								<p>2-column checkout grid, field visibility, labels, placeholders & requirement controls</p>
+								<h2><?php esc_html_e( '1. Checkout Layout, BD Filter & Fields', 'bangladeshi-payments-mobile' ); ?></h2>
+								<p><?php esc_html_e( '2-column layout, 64 Zilla & Upazilla filter, and field customizer.', 'bangladeshi-payments-mobile' ); ?></p>
 							</div>
 						</div>
 
-						<!-- 2-Column Grid Toggle -->
 						<div class="bpm-toggle-row">
 							<div>
-								<strong class="bpm-toggle-title"><?php esc_html_e( '2-Column Modern Grid Layout', 'bangladeshi-payments-mobile' ); ?></strong>
-								<p class="bpm-desc"><?php esc_html_e( 'Displays Billing Info on the left and sticky Order Summary on the right.', 'bangladeshi-payments-mobile' ); ?></p>
+								<strong class="bpm-toggle-title"><?php esc_html_e( '2-Column Checkout Layout (২ কলাম লেআউট)', 'bangladeshi-payments-mobile' ); ?></strong>
+								<p class="bpm-desc"><?php esc_html_e( 'Show address on the left and order summary on the right.', 'bangladeshi-payments-mobile' ); ?></p>
 							</div>
 							<label class="bpm-switch">
 								<input type="checkbox" name="bpm_enable_2col_checkout" value="yes" <?php checked( 'yes', $enable_2col_layout ); ?>>
@@ -567,38 +609,57 @@ function bpm_render_checkout_settings_tab() {
 							</label>
 						</div>
 
-						<!-- All 12 Fields Customizer List -->
-						<div style="margin-top: 22px;">
-							<label class="bpm-label" style="margin-bottom: 14px;"><?php esc_html_e( 'All Checkout Fields Configuration', 'bangladeshi-payments-mobile' ); ?></label>
+						<div class="bpm-toggle-row">
+							<div>
+								<strong class="bpm-toggle-title"><?php esc_html_e( 'Bangladesh Zilla & Upazilla Filter (জেলা ও উপজেলা ফিল্টার)', 'bangladeshi-payments-mobile' ); ?></strong>
+								<p class="bpm-desc"><?php esc_html_e( 'Enable dynamic 64-district and upazilla dropdowns on checkout.', 'bangladeshi-payments-mobile' ); ?></p>
+							</div>
+							<label class="bpm-switch">
+								<input type="checkbox" name="bpm_enable_bd_zilla_upazilla" value="yes" <?php checked( 'yes', $enable_bd_location_flt ); ?>>
+								<span class="bpm-slider"></span>
+							</label>
+						</div>
 
-							<?php foreach ( $field_definitions as $key => $conf ) : 
-								$val_enable   = get_option( "bpm_field_{$key}_enable", $conf['def_enable'] );
-								$val_req      = get_option( "bpm_field_{$key}_required", $conf['def_req'] );
-								$val_label    = get_option( "bpm_field_{$key}_label", '' );
-								$val_ph       = get_option( "bpm_field_{$key}_placeholder", '' );
+						<div style="margin-top: 22px;">
+							<label class="bpm-label" style="margin-bottom: 14px;"><?php esc_html_e( 'Checkout Fields (চেকআউট ফিল্ডসমূহ)', 'bangladeshi-payments-mobile' ); ?></label>
+
+							<?php
+							foreach ( $field_definitions as $key => $conf ) :
+								$field_key  = sanitize_key( $key );
+								$val_enable = get_option( "bpm_field_{$field_key}_enable", $conf['def_enable'] );
+								$val_req    = get_option( "bpm_field_{$field_key}_required", $conf['def_req'] );
+								$val_label  = get_option( "bpm_field_{$field_key}_label", '' );
+								$val_ph     = get_option( "bpm_field_{$field_key}_placeholder", '' );
 								?>
 								<div class="bpm-field-row-card">
 									<div class="bpm-field-row-top">
 										<span class="bpm-field-row-title"><?php echo esc_html( $conf['title'] ); ?></span>
 										<div class="bpm-field-row-switches">
-											<label class="bpm-mini-switch-label">
-												<input type="checkbox" name="bpm_field_<?php echo esc_attr( $key ); ?>_enable" value="yes" <?php checked( 'yes', $val_enable ); ?>>
-												<span><?php esc_html_e( 'Show', 'bangladeshi-payments-mobile' ); ?></span>
-											</label>
-											<label class="bpm-mini-switch-label">
-												<input type="checkbox" name="bpm_field_<?php echo esc_attr( $key ); ?>_required" value="yes" <?php checked( 'yes', $val_req ); ?>>
-												<span><?php esc_html_e( 'Required', 'bangladeshi-payments-mobile' ); ?></span>
-											</label>
+											<div class="bpm-mini-switch-label">
+												<label class="bpm-switch bpm-switch-sm">
+													<input type="checkbox" class="bpm-field-show-switch" name="bpm_field_<?php echo esc_attr( $field_key ); ?>_enable" value="yes" <?php checked( 'yes', $val_enable ); ?>>
+													<span class="bpm-slider"></span>
+												</label>
+												<span><?php esc_html_e( 'Show (দেখাবে)', 'bangladeshi-payments-mobile' ); ?></span>
+											</div>
+
+											<div class="bpm-mini-switch-label">
+												<label class="bpm-switch bpm-switch-sm">
+													<input type="checkbox" class="bpm-req-switch" name="bpm_field_<?php echo esc_attr( $field_key ); ?>_required" value="yes" <?php checked( 'yes', $val_req ); ?>>
+													<span class="bpm-slider"></span>
+												</label>
+												<span><?php esc_html_e( 'Required (বাধ্যতামূলক)', 'bangladeshi-payments-mobile' ); ?></span>
+											</div>
 										</div>
 									</div>
 									<div class="bpm-field-inputs-grid">
 										<div class="bpm-field-input-wrap">
-											<label><?php esc_html_e( 'Custom Label (Optional)', 'bangladeshi-payments-mobile' ); ?></label>
-											<input type="text" name="bpm_field_<?php echo esc_attr( $key ); ?>_label" value="<?php echo esc_attr( $val_label ); ?>" class="bpm-input-field" placeholder="<?php echo esc_attr( $conf['def_label'] ); ?>">
+											<label for="bpm_field_<?php echo esc_attr( $field_key ); ?>_label"><?php esc_html_e( 'Field Label (Optional)', 'bangladeshi-payments-mobile' ); ?></label>
+											<input type="text" id="bpm_field_<?php echo esc_attr( $field_key ); ?>_label" name="bpm_field_<?php echo esc_attr( $field_key ); ?>_label" value="<?php echo esc_attr( $val_label ); ?>" class="bpm-input-field" placeholder="<?php echo esc_attr( $conf['def_label'] ); ?>">
 										</div>
 										<div class="bpm-field-input-wrap">
-											<label><?php esc_html_e( 'Custom Placeholder (Optional)', 'bangladeshi-payments-mobile' ); ?></label>
-											<input type="text" name="bpm_field_<?php echo esc_attr( $key ); ?>_placeholder" value="<?php echo esc_attr( $val_ph ); ?>" class="bpm-input-field" placeholder="<?php echo esc_attr( $conf['def_ph'] ); ?>">
+											<label for="bpm_field_<?php echo esc_attr( $field_key ); ?>_placeholder"><?php esc_html_e( 'Hint Text (Optional)', 'bangladeshi-payments-mobile' ); ?></label>
+											<input type="text" id="bpm_field_<?php echo esc_attr( $field_key ); ?>_placeholder" name="bpm_field_<?php echo esc_attr( $field_key ); ?>_placeholder" value="<?php echo esc_attr( $val_ph ); ?>" class="bpm-input-field" placeholder="<?php echo esc_attr( $conf['def_ph'] ); ?>">
 										</div>
 									</div>
 								</div>
@@ -607,43 +668,42 @@ function bpm_render_checkout_settings_tab() {
 					</div>
 				</div>
 
-				<!-- Right Column: Buttons, Direct Checkout & Cart Enhancements -->
+				<!-- Right Column: Buttons & Cart Options -->
 				<div>
-					<!-- Section 2: Buttons & Direct Checkout -->
 					<div class="bpm-setting-card">
 						<div class="bpm-card-header">
 							<div class="bpm-icon-badge bpm-icon-indigo">
-								<svg class="bpm-header-svg" viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+								<svg class="bpm-header-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
 							</div>
 							<div>
-								<h2>2. Buttons & Direct Checkout</h2>
-								<p>Custom button labels and 1-click cart bypass</p>
+								<h2><?php esc_html_e( '2. Button Text & Direct Checkout', 'bangladeshi-payments-mobile' ); ?></h2>
+								<p><?php esc_html_e( 'Change button text or skip the cart page.', 'bangladeshi-payments-mobile' ); ?></p>
 							</div>
 						</div>
 
 						<div class="bpm-form-group">
-							<label class="bpm-label" for="bpm_custom_add_to_cart_text"><?php esc_html_e( '"Add to Cart" Button Text (Leave blank for theme default)', 'bangladeshi-payments-mobile' ); ?></label>
-							<input type="text" name="bpm_custom_add_to_cart_text" id="bpm_custom_add_to_cart_text" value="<?php echo esc_attr( $add_to_cart_text ); ?>" class="bpm-input-field" placeholder="e.g. অর্ডার করুন">
+							<label class="bpm-label" for="bpm_custom_add_to_cart_text"><?php esc_html_e( 'Add to Cart Button Text (খালি রাখলে থিমের লেখা থাকবে)', 'bangladeshi-payments-mobile' ); ?></label>
+							<input type="text" name="bpm_custom_add_to_cart_text" id="bpm_custom_add_to_cart_text" value="<?php echo esc_attr( $add_to_cart_text ); ?>" class="bpm-input-field" placeholder="<?php esc_attr_e( 'e.g. অর্ডার করুন', 'bangladeshi-payments-mobile' ); ?>">
 							<div>
-								<span class="bpm-preset-tag" data-target="bpm_custom_add_to_cart_text" data-value="অর্ডার করুন">অর্ডার করুন</span>
-								<span class="bpm-preset-tag" data-target="bpm_custom_add_to_cart_text" data-value="এখনই কিনুন">এখনই কিনুন</span>
-								<span class="bpm-preset-tag" data-target="bpm_custom_add_to_cart_text" data-value="কার্টে যোগ করুন">কার্টে যোগ করুন</span>
+								<button type="button" class="bpm-preset-tag" data-target="bpm_custom_add_to_cart_text" data-value="অর্ডার করুন">অর্ডার করুন</button>
+								<button type="button" class="bpm-preset-tag" data-target="bpm_custom_add_to_cart_text" data-value="এখনই কিনুন">এখনই কিনুন</button>
+								<button type="button" class="bpm-preset-tag" data-target="bpm_custom_add_to_cart_text" data-value="কার্টে যোগ করুন">কার্টে যোগ করুন</button>
 							</div>
 						</div>
 
 						<div class="bpm-form-group" style="margin-top: 14px;">
-							<label class="bpm-label" for="bpm_custom_place_order_text"><?php esc_html_e( '"Place Order" Button Text (Leave blank for theme default)', 'bangladeshi-payments-mobile' ); ?></label>
-							<input type="text" name="bpm_custom_place_order_text" id="bpm_custom_place_order_text" value="<?php echo esc_attr( $place_order_text ); ?>" class="bpm-input-field" placeholder="e.g. অর্ডার কনফার্ম করুন">
+							<label class="bpm-label" for="bpm_custom_place_order_text"><?php esc_html_e( 'Place Order Button Text (খালি রাখলে থিমের লেখা থাকবে)', 'bangladeshi-payments-mobile' ); ?></label>
+							<input type="text" name="bpm_custom_place_order_text" id="bpm_custom_place_order_text" value="<?php echo esc_attr( $place_order_text ); ?>" class="bpm-input-field" placeholder="<?php esc_attr_e( 'e.g. অর্ডার কনফার্ম করুন', 'bangladeshi-payments-mobile' ); ?>">
 							<div>
-								<span class="bpm-preset-tag" data-target="bpm_custom_place_order_text" data-value="অর্ডার কনফার্ম করুন">অর্ডার কনফার্ম করুন</span>
-								<span class="bpm-preset-tag" data-target="bpm_custom_place_order_text" data-value="অর্ডার সম্পন্ন করুন">অর্ডার সম্পন্ন করুন</span>
+								<button type="button" class="bpm-preset-tag" data-target="bpm_custom_place_order_text" data-value="অর্ডার কনফার্ম করুন">অর্ডার কনফার্ম করুন</button>
+								<button type="button" class="bpm-preset-tag" data-target="bpm_custom_place_order_text" data-value="অর্ডার সম্পন্ন করুন">অর্ডার সম্পন্ন করুন</button>
 							</div>
 						</div>
 
 						<div class="bpm-toggle-row" style="margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--bpm-slate-200);">
 							<div>
-								<strong class="bpm-toggle-title"><?php esc_html_e( 'Direct Checkout (Bypass Cart Page)', 'bangladeshi-payments-mobile' ); ?></strong>
-								<p class="bpm-desc"><?php esc_html_e( 'Redirects buyer straight to Checkout after clicking Buy button.', 'bangladeshi-payments-mobile' ); ?></p>
+								<strong class="bpm-toggle-title"><?php esc_html_e( 'Go Directly to Checkout (কার্ট পেজ বাদ দিন)', 'bangladeshi-payments-mobile' ); ?></strong>
+								<p class="bpm-desc"><?php esc_html_e( 'Send buyers directly to checkout after adding a product.', 'bangladeshi-payments-mobile' ); ?></p>
 							</div>
 							<label class="bpm-switch">
 								<input type="checkbox" name="bpm_skip_cart_page" value="yes" <?php checked( 'yes', $skip_cart_page ); ?>>
@@ -652,22 +712,21 @@ function bpm_render_checkout_settings_tab() {
 						</div>
 					</div>
 
-					<!-- Section 3: Cart Optimizations -->
 					<div class="bpm-setting-card">
 						<div class="bpm-card-header">
 							<div class="bpm-icon-badge bpm-icon-amber">
-								<svg class="bpm-header-svg" viewBox="0 0 24 24"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+								<svg class="bpm-header-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
 							</div>
 							<div>
-								<h2>3. Cart Page Enhancements</h2>
-								<p>Free shipping bar & mobile tools</p>
+								<h2><?php esc_html_e( '3. Cart & Number Tools (কার্ট ও নম্বর টুলস)', 'bangladeshi-payments-mobile' ); ?></h2>
+								<p><?php esc_html_e( 'Free delivery bar, mobile checkout bar, and Bangla digits.', 'bangladeshi-payments-mobile' ); ?></p>
 							</div>
 						</div>
 
 						<div class="bpm-toggle-row">
 							<div>
-								<strong class="bpm-toggle-title"><?php esc_html_e( 'Free Shipping Progress Bar', 'bangladeshi-payments-mobile' ); ?></strong>
-								<p class="bpm-desc"><?php esc_html_e( 'Shows "Add ৳XXX more for Free Shipping" indicator in cart.', 'bangladeshi-payments-mobile' ); ?></p>
+								<strong class="bpm-toggle-title"><?php esc_html_e( 'Free Delivery Progress Bar (ফ্রি ডেলিভারি বার)', 'bangladeshi-payments-mobile' ); ?></strong>
+								<p class="bpm-desc"><?php esc_html_e( 'Show how much more to buy for free delivery.', 'bangladeshi-payments-mobile' ); ?></p>
 							</div>
 							<label class="bpm-switch">
 								<input type="checkbox" id="bpm_free_shipping_toggle" class="bpm-amber-switch" name="bpm_enable_free_shipping_bar" value="yes" <?php checked( 'yes', $enable_free_shipping_bar ); ?>>
@@ -677,15 +736,15 @@ function bpm_render_checkout_settings_tab() {
 
 						<div id="bpm_free_shipping_wrap" class="bpm-collapsible-box <?php echo 'yes' === $enable_free_shipping_bar ? '' : 'is-hidden'; ?>">
 							<div class="bpm-form-group" style="margin-bottom:0;">
-								<label class="bpm-label" for="bpm_free_shipping_min_amount"><?php esc_html_e( 'Free Shipping Target Goal (BDT)', 'bangladeshi-payments-mobile' ); ?></label>
-								<input type="number" name="bpm_free_shipping_min_amount" id="bpm_free_shipping_min_amount" value="<?php echo esc_attr( $free_shipping_min_amount ); ?>" class="bpm-input-field" placeholder="2000">
+								<label class="bpm-label" for="bpm_free_shipping_min_amount"><?php esc_html_e( 'Minimum Amount for Free Delivery (BDT)', 'bangladeshi-payments-mobile' ); ?></label>
+								<input type="number" name="bpm_free_shipping_min_amount" id="bpm_free_shipping_min_amount" value="<?php echo esc_attr( $free_shipping_min_amount ); ?>" class="bpm-input-field" min="0" placeholder="2000">
 							</div>
 						</div>
 
 						<div class="bpm-toggle-row">
 							<div>
-								<strong class="bpm-toggle-title"><?php esc_html_e( 'Mobile Sticky Checkout Button', 'bangladeshi-payments-mobile' ); ?></strong>
-								<p class="bpm-desc"><?php esc_html_e( 'Fixed bottom floating checkout button for mobile visitors.', 'bangladeshi-payments-mobile' ); ?></p>
+								<strong class="bpm-toggle-title"><?php esc_html_e( 'Mobile Bottom Order Bar (মোবাইল অর্ডার বার)', 'bangladeshi-payments-mobile' ); ?></strong>
+								<p class="bpm-desc"><?php esc_html_e( 'Show a fixed order bar at the bottom on mobile screens.', 'bangladeshi-payments-mobile' ); ?></p>
 							</div>
 							<label class="bpm-switch">
 								<input type="checkbox" class="bpm-amber-switch" name="bpm_enable_sticky_cart_btn" value="yes" <?php checked( 'yes', $enable_sticky_cart_btn ); ?>>
@@ -695,8 +754,8 @@ function bpm_render_checkout_settings_tab() {
 
 						<div class="bpm-toggle-row">
 							<div>
-								<strong class="bpm-toggle-title"><?php esc_html_e( 'Bangla Digit Normalizer (০-৯ to 0-9)', 'bangladeshi-payments-mobile' ); ?></strong>
-								<p class="bpm-desc"><?php esc_html_e( 'Automatically translates Bengali keyboard digits on checkout submit.', 'bangladeshi-payments-mobile' ); ?></p>
+								<strong class="bpm-toggle-title"><?php esc_html_e( 'Convert Bangla Numbers (০-৯ to 0-9)', 'bangladeshi-payments-mobile' ); ?></strong>
+								<p class="bpm-desc"><?php esc_html_e( 'Change Bangla digits (০-৯) to English (0-9) automatically.', 'bangladeshi-payments-mobile' ); ?></p>
 							</div>
 							<label class="bpm-switch">
 								<input type="checkbox" class="bpm-amber-switch" name="bpm_enable_bangla_converter" value="yes" <?php checked( 'yes', $enable_bangla_converter ); ?>>
@@ -709,31 +768,45 @@ function bpm_render_checkout_settings_tab() {
 
 			<div style="margin-top:24px;">
 				<button type="submit" class="bpm-save-btn">
-					<svg style="width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.5;" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/></svg>
-					<?php esc_html_e( 'Save All Settings', 'bangladeshi-payments-mobile' ); ?>
+					<svg style="width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.5;" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/></svg>
+					<?php esc_html_e( 'Save Settings (সেভ করুন)', 'bangladeshi-payments-mobile' ); ?>
 				</button>
 			</div>
 		</form>
 	</div>
 
 	<script>
-	jQuery(document).ready(function($) {
-		// Auto-dismiss toast
+	jQuery(function($) {
+		$('#bpm_checkout_toast_close').on('click', function() {
+			$(this).closest('.bpm-top-toast-anchor').remove();
+		});
+
 		var $topToast = $('#bpm_save_toast');
 		if ($topToast.length) {
 			setTimeout(function() {
 				$topToast.css({ 'opacity': '0', 'transform': 'translateY(-16px) scale(0.96)' });
-				setTimeout(function() { $topToast.parent().remove(); }, 320);
+				setTimeout(function() { $topToast.closest('.bpm-top-toast-anchor').remove(); }, 320);
 			}, 4500);
 		}
 
 		$('.bpm-preset-tag').on('click', function() {
-			var targetId = $(this).data('target');
-			$('#' + targetId).val($(this).data('value'));
+			var targetId = String($(this).data('target') || '');
+			var val      = String($(this).data('value') || '');
+			if (targetId) {
+				$('#' + targetId).val(val).trigger('change');
+			}
 		});
 
 		$('#bpm_free_shipping_toggle').on('change', function() {
 			$('#bpm_free_shipping_wrap').toggleClass('is-hidden', !$(this).is(':checked'));
+		});
+
+		$('.bpm-field-show-switch').on('change', function() {
+			var $card = $(this).closest('.bpm-field-row-card');
+			var $req  = $card.find('.bpm-req-switch');
+			if (!$(this).is(':checked') && $req.length) {
+				$req.prop('checked', false);
+			}
 		});
 	});
 	</script>
@@ -747,7 +820,11 @@ function bpm_render_checkout_settings_tab() {
  */
 add_action( 'wp_head', 'bpm_enqueue_2column_checkout_styles' );
 function bpm_enqueue_2column_checkout_styles() {
-	if ( ! is_checkout() || is_order_received_page() ) {
+	if ( ! function_exists( 'is_checkout' ) || ! is_checkout() ) {
+		return;
+	}
+
+	if ( function_exists( 'is_order_received_page' ) && is_order_received_page() ) {
 		return;
 	}
 
@@ -755,6 +832,30 @@ function bpm_enqueue_2column_checkout_styles() {
 		return;
 	}
 	?>
+	<style id="bpm-2col-checkout-style">
+		@media (min-width: 900px) {
+			.woocommerce-checkout form.woocommerce-checkout {
+				display: grid;
+				grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.95fr);
+				gap: 28px;
+				align-items: start;
+			}
+			.woocommerce-checkout form.woocommerce-checkout .col2-set {
+				width: 100% !important;
+				float: none !important;
+			}
+			.woocommerce-checkout form.woocommerce-checkout .col2-set .col-1,
+			.woocommerce-checkout form.woocommerce-checkout .col2-set .col-2 {
+				width: 100% !important;
+				float: none !important;
+			}
+			.woocommerce-checkout form.woocommerce-checkout #order_review_heading,
+			.woocommerce-checkout form.woocommerce-checkout #order_review {
+				width: 100% !important;
+				float: none !important;
+			}
+		}
+	</style>
 	<?php
 }
 
@@ -764,84 +865,131 @@ function bpm_enqueue_2column_checkout_styles() {
  * ========================================================================
  */
 
-// 1. Direct Checkout Redirect
-add_filter( 'woocommerce_add_to_cart_redirect', function( $url ) {
-	if ( 'yes' === get_option( 'bpm_skip_cart_page', 'no' ) ) {
+// 1. Direct Checkout Redirect.
+add_filter( 'woocommerce_add_to_cart_redirect', 'bpm_maybe_redirect_to_checkout', 20, 1 );
+function bpm_maybe_redirect_to_checkout( $url ) {
+	if ( 'yes' === get_option( 'bpm_skip_cart_page', 'no' ) && function_exists( 'wc_get_checkout_url' ) ) {
 		return wc_get_checkout_url();
 	}
 	return $url;
-});
+}
 
-// 2. Button Labels (Only applies if user customized it)
+// 2. Button Labels (Only applies if user customized it).
 add_filter( 'woocommerce_product_single_add_to_cart_text', 'bpm_apply_add_to_cart_text', 99 );
 add_filter( 'woocommerce_product_add_to_cart_text', 'bpm_apply_add_to_cart_text', 99 );
 function bpm_apply_add_to_cart_text( $text ) {
 	$custom = get_option( 'bpm_custom_add_to_cart_text', '' );
-	return ! empty( $custom ) ? esc_html( $custom ) : $text;
+	return ( is_string( $custom ) && '' !== trim( $custom ) ) ? wp_strip_all_tags( $custom ) : $text;
 }
 
-add_filter( 'woocommerce_order_button_text', function( $text ) {
+add_filter( 'woocommerce_order_button_text', 'bpm_apply_place_order_text', 99 );
+function bpm_apply_place_order_text( $text ) {
 	$custom = get_option( 'bpm_custom_place_order_text', '' );
-	return ! empty( $custom ) ? esc_html( $custom ) : $text;
-}, 99 );
+	return ( is_string( $custom ) && '' !== trim( $custom ) ) ? wp_strip_all_tags( $custom ) : $text;
+}
 
-// 3. Dynamic Field Customizer Application for All 12 Fields
-add_filter( 'woocommerce_checkout_fields', 'bpm_apply_all_dynamic_checkout_fields', 999 );
+// 3. Dynamic Field Customizer Application for All Checkout Fields.
+add_filter( 'woocommerce_checkout_fields', 'bpm_apply_all_dynamic_checkout_fields', 70 );
 function bpm_apply_all_dynamic_checkout_fields( $fields ) {
+	if ( ! is_array( $fields ) ) {
+		return $fields;
+	}
+
+	$bd_filter_enabled = ( 'yes' === get_option( 'bpm_enable_bd_zilla_upazilla', 'yes' ) );
 	$field_definitions = bpm_get_all_checkout_field_definitions();
 
 	foreach ( $field_definitions as $opt_key => $conf ) {
 		$section = $conf['section'];
 		$f_name  = $conf['wc_key'];
 
-		// Read option with 'no' as default
-		$enabled  = get_option( "bpm_field_{$opt_key}_enable", 'no' );
-		$required = get_option( "bpm_field_{$opt_key}_required", 'no' );
+		$default_enabled  = isset( $conf['def_enable'] ) ? $conf['def_enable'] : 'no';
+		$default_required = isset( $conf['def_req'] ) ? $conf['def_req'] : 'no';
+
+		$enabled  = get_option( "bpm_field_{$opt_key}_enable", $default_enabled );
+		$required = get_option( "bpm_field_{$opt_key}_required", $default_required );
 		$label    = get_option( "bpm_field_{$opt_key}_label", '' );
 		$ph       = get_option( "bpm_field_{$opt_key}_placeholder", '' );
 
-		// If user explicitly configured field override
+		if ( in_array( $opt_key, array( 'zilla', 'upazilla' ), true ) && ! $bd_filter_enabled ) {
+			$enabled = 'no';
+		}
+
 		if ( 'no' === $enabled ) {
-			// Field is hidden
-			unset( $fields[ $section ][ $f_name ] );
+			if ( isset( $fields[ $section ][ $f_name ] ) ) {
+				unset( $fields[ $section ][ $f_name ] );
+			}
 			if ( 'order_notes' === $opt_key ) {
-				add_filter( 'woocommerce_enable_order_comments', '__return_false' );
+				add_filter( 'woocommerce_enable_order_comments', '__return_false', 20 );
 			}
 			continue;
 		}
 
-		if ( isset( $fields[ $section ][ $f_name ] ) ) {
+		if ( isset( $fields[ $section ][ $f_name ] ) && is_array( $fields[ $section ][ $f_name ] ) ) {
 			$fields[ $section ][ $f_name ]['required'] = ( 'yes' === $required );
 
-			if ( ! empty( $label ) ) {
-				$fields[ $section ][ $f_name ]['label'] = esc_html( $label );
+			if ( is_string( $label ) && '' !== trim( $label ) ) {
+				$fields[ $section ][ $f_name ]['label'] = wp_strip_all_tags( $label );
 			}
-			if ( ! empty( $ph ) ) {
-				$fields[ $section ][ $f_name ]['placeholder'] = esc_attr( $ph );
+			if ( is_string( $ph ) && '' !== trim( $ph ) && 'select' !== ( $fields[ $section ][ $f_name ]['type'] ?? '' ) ) {
+				$fields[ $section ][ $f_name ]['placeholder'] = wp_strip_all_tags( $ph );
 			}
 		}
 	}
 
-	// Auto expand first name full-width when last name is disabled
-	if ( 'no' === get_option( 'bpm_field_last_name_enable', 'no' ) && isset( $fields['billing']['billing_first_name'] ) ) {
+	if ( 'no' === get_option( 'bpm_field_last_name_enable', 'yes' ) && isset( $fields['billing']['billing_first_name'] ) && is_array( $fields['billing']['billing_first_name'] ) ) {
 		$fields['billing']['billing_first_name']['class'] = array( 'form-row-wide' );
 	}
 
 	return $fields;
 }
 
-// Fallback guest email if email field is disabled
-add_action( 'woocommerce_checkout_process', function() {
+add_filter( 'woocommerce_checkout_required_fields', 'bpm_filter_required_checkout_fields', 70 );
+function bpm_filter_required_checkout_fields( $required_fields ) {
+	if ( ! is_array( $required_fields ) ) {
+		return $required_fields;
+	}
+
+	$bd_filter_enabled = ( 'yes' === get_option( 'bpm_enable_bd_zilla_upazilla', 'yes' ) );
+	$field_definitions = bpm_get_all_checkout_field_definitions();
+
+	foreach ( $field_definitions as $opt_key => $conf ) {
+		$wc_key           = $conf['wc_key'];
+		$default_enabled  = isset( $conf['def_enable'] ) ? $conf['def_enable'] : 'no';
+		$default_required = isset( $conf['def_req'] ) ? $conf['def_req'] : 'no';
+
+		$enabled  = get_option( "bpm_field_{$opt_key}_enable", $default_enabled );
+		$required = get_option( "bpm_field_{$opt_key}_required", $default_required );
+
+		if ( in_array( $opt_key, array( 'zilla', 'upazilla' ), true ) && ! $bd_filter_enabled ) {
+			$enabled = 'no';
+		}
+
+		if ( 'no' === $enabled || 'no' === $required ) {
+			unset( $required_fields[ $wc_key ] );
+		}
+	}
+
+	return $required_fields;
+}
+
+// Fallback guest email if email field is disabled or left empty when optional.
+add_action( 'woocommerce_checkout_process', 'bpm_maybe_fill_hidden_billing_email' );
+function bpm_maybe_fill_hidden_billing_email() {
 	if ( ! isset( $_POST['woocommerce-process-checkout-nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['woocommerce-process-checkout-nonce'] ) ), 'woocommerce-process_checkout' ) ) {
 		return;
 	}
 
-	if ( 'no' === get_option( 'bpm_field_email_enable', 'no' ) && empty( $_POST['billing_email'] ) ) {
-		$_POST['billing_email'] = 'guest-' . time() . '@checkout.local';
-	}
-});
+	$email_enabled  = get_option( 'bpm_field_email_enable', 'yes' );
+	$email_required = get_option( 'bpm_field_email_required', 'no' );
 
-// 4. Bangla Digits Normalizer
+	if ( ( 'no' === $email_enabled || 'no' === $email_required ) && empty( $_POST['billing_email'] ) ) {
+		$host = wp_parse_url( home_url(), PHP_URL_HOST );
+		$host = is_string( $host ) && '' !== $host ? preg_replace( '/[^a-z0-9.-]/i', '', $host ) : 'example.com';
+		$_POST['billing_email'] = sanitize_email( 'guest-' . wp_generate_password( 8, false, false ) . '@' . $host );
+	}
+}
+
+// 4. Bangla Digits Normalizer.
 add_action( 'woocommerce_checkout_process', 'bpm_normalize_bangla_digits' );
 function bpm_normalize_bangla_digits() {
 	if ( ! isset( $_POST['woocommerce-process-checkout-nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['woocommerce-process-checkout-nonce'] ) ), 'woocommerce-process_checkout' ) ) {
@@ -864,11 +1012,11 @@ function bpm_normalize_bangla_digits() {
 	}
 }
 
-// 5. Free Shipping Progress Bar
+// 5. Free Shipping Progress Bar.
 add_action( 'woocommerce_before_cart_table', 'bpm_render_free_shipping_progress_bar' );
 add_action( 'woocommerce_review_order_before_payment', 'bpm_render_free_shipping_progress_bar' );
 function bpm_render_free_shipping_progress_bar() {
-	if ( 'yes' !== get_option( 'bpm_enable_free_shipping_bar', 'no' ) || ! WC()->cart ) {
+	if ( 'yes' !== get_option( 'bpm_enable_free_shipping_bar', 'no' ) || ! function_exists( 'WC' ) || ! WC()->cart ) {
 		return;
 	}
 
@@ -878,10 +1026,10 @@ function bpm_render_free_shipping_progress_bar() {
 	}
 
 	$subtotal  = (float) WC()->cart->get_subtotal();
-	$percent   = min( 100, ( $subtotal / $min_target ) * 100 );
+	$percent   = min( 100, max( 0, ( $subtotal / $min_target ) * 100 ) );
 	$remaining = max( 0, $min_target - $subtotal );
 	?>
-	<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 18px;margin-bottom:18px;">
+	<div class="bpm-free-shipping-bar" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 18px;margin-bottom:18px;">
 		<p style="font-size:13px;font-weight:700;color:#0f172a;margin:0 0 8px 0;">
 			<?php if ( $remaining > 0 ) : ?>
 				🚚 <?php
@@ -899,26 +1047,49 @@ function bpm_render_free_shipping_progress_bar() {
 	<?php
 }
 
-// 6. Mobile Sticky Checkout Bar
-add_action( 'wp_footer', function() {
-	if ( 'yes' !== get_option( 'bpm_enable_sticky_cart_btn', 'no' ) || is_checkout() || is_cart() || is_admin() || ! WC()->cart || WC()->cart->is_empty() ) {
+// 6. Mobile Sticky Checkout Bar.
+add_action( 'wp_footer', 'bpm_render_mobile_sticky_checkout_bar' );
+function bpm_render_mobile_sticky_checkout_bar() {
+	if ( 'yes' !== get_option( 'bpm_enable_sticky_cart_btn', 'no' ) || is_admin() ) {
 		return;
 	}
 
-	$cart_count = WC()->cart->get_cart_contents_count();
+	if ( ( function_exists( 'is_checkout' ) && is_checkout() ) || ( function_exists( 'is_cart' ) && is_cart() ) ) {
+		return;
+	}
+
+	if ( ! function_exists( 'WC' ) || ! WC()->cart || WC()->cart->is_empty() ) {
+		return;
+	}
+
+	$cart_count = (int) WC()->cart->get_cart_contents_count();
 	$cart_total = WC()->cart->get_cart_total();
-	$target_url = ( 'yes' === get_option( 'bpm_skip_cart_page', 'no' ) ) ? wc_get_checkout_url() : wc_get_cart_url();
+	$target_url = ( 'yes' === get_option( 'bpm_skip_cart_page', 'no' ) && function_exists( 'wc_get_checkout_url' ) )
+		? wc_get_checkout_url()
+		: ( function_exists( 'wc_get_cart_url' ) ? wc_get_cart_url() : home_url( '/cart/' ) );
 	?>
-	<style>
+	<style id="bpm-sticky-mobile-bar-style">
 		.bpm-sticky-mobile-bar {
-			position: fixed; bottom: 0; left: 0; right: 0;
-			background: #0f172a; color: #fff; padding: 12px 18px;
-			z-index: 999998; box-shadow: 0 -4px 18px rgba(0,0,0,0.15);
-			display: none; justify-content: space-between; align-items: center;
+			position: fixed;
+			bottom: 0;
+			left: 0;
+			right: 0;
+			background: #0f172a;
+			color: #ffffff;
+			padding: 12px 18px;
+			z-index: 9999;
+			box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.15);
+			display: none;
+			justify-content: space-between;
+			align-items: center;
 		}
 		@media (max-width: 768px) {
-			.bpm-sticky-mobile-bar { display: flex; }
-			body { padding-bottom: 60px !important; }
+			body {
+				padding-bottom: 72px;
+			}
+			.bpm-sticky-mobile-bar {
+				display: flex;
+			}
 		}
 	</style>
 	<div class="bpm-sticky-mobile-bar">
@@ -931,9 +1102,9 @@ add_action( 'wp_footer', function() {
 			</div>
 			<div style="font-size:15px;font-weight:800;"><?php echo wp_kses_post( $cart_total ); ?></div>
 		</div>
-		<a href="<?php echo esc_url( $target_url ); ?>" style="background:#2563eb;color:#fff;padding:9px 18px;border-radius:8px;font-size:13px;font-weight:700;text-decoration:none;">
-			<?php esc_html_e( 'অর্ডার করুন &rarr;', 'bangladeshi-payments-mobile' ); ?>
+		<a href="<?php echo esc_url( $target_url ); ?>" style="background:#2563eb;color:#ffffff;padding:9px 18px;border-radius:8px;font-size:13px;font-weight:700;text-decoration:none;">
+			<?php esc_html_e( 'অর্ডার করুন', 'bangladeshi-payments-mobile' ); ?> &rarr;
 		</a>
 	</div>
 	<?php
-});
+}

@@ -19,6 +19,7 @@ function bpm_allowed_svg_html() {
 		'svg'    => array(
 			'xmlns'               => true,
 			'viewbox'             => true,
+			'viewBox'             => true,
 			'preserveaspectratio' => true,
 			'class'               => true,
 			'style'               => true,
@@ -43,18 +44,34 @@ function bpm_allowed_svg_html() {
 			'r'    => true,
 			'fill' => true,
 		),
+		'line'   => array(
+			'x1'     => true,
+			'y1'     => true,
+			'x2'     => true,
+			'y2'     => true,
+			'stroke' => true,
+		),
+		'polyline' => array(
+			'points' => true,
+			'fill'   => true,
+			'stroke' => true,
+		),
 	);
 }
 
 /**
  * Fetch total sales aggregated for all custom mobile gateways.
- * Accepts orders with 'completed' or 'wc-completed' status across both CPT and HPOS.
+ * Accepts orders with 'completed' status across both CPT and HPOS.
  *
  * @param array $gateway_ids List of mobile gateway IDs.
  * @return array
  */
 function bpm_get_all_gateway_sales( $gateway_ids = array( 'bkash', 'nagad', 'rocket', 'upay' ) ) {
-	$cache_key = 'bpm_sales_summary_totals_v4';
+	if ( ! is_array( $gateway_ids ) || empty( $gateway_ids ) ) {
+		return array();
+	}
+
+	$cache_key = 'bpm_sales_summary_totals_v5';
 	$cached    = get_transient( $cache_key );
 	if ( false !== $cached && is_array( $cached ) ) {
 		return $cached;
@@ -62,20 +79,27 @@ function bpm_get_all_gateway_sales( $gateway_ids = array( 'bkash', 'nagad', 'roc
 
 	$totals = array_fill_keys( $gateway_ids, 0.0 );
 
+	if ( ! function_exists( 'wc_get_orders' ) ) {
+		return $totals;
+	}
+
 	foreach ( $gateway_ids as $slug ) {
+		$slug             = sanitize_key( (string) $slug );
 		$possible_methods = array( $slug, 'bpm_' . $slug );
 
-		$orders = wc_get_orders( array(
-			'payment_method' => $possible_methods,
-			'status'         => array( 'completed', 'wc-completed' ),
-			'limit'          => -1,
-			'return'         => 'objects',
-		) );
+		$orders = wc_get_orders(
+			array(
+				'payment_method' => $possible_methods,
+				'status'         => array( 'wc-completed' ),
+				'limit'          => 1000,
+				'return'         => 'objects',
+			)
+		);
 
-		if ( ! empty( $orders ) ) {
+		if ( ! empty( $orders ) && is_array( $orders ) ) {
 			$sum = 0.0;
 			foreach ( $orders as $order ) {
-				if ( $order instanceof \WC_Order ) {
+				if ( is_a( $order, 'WC_Order' ) ) {
 					$sum += (float) $order->get_total();
 				}
 			}
@@ -96,13 +120,13 @@ function bangladeshi_payments_render_general_page() {
 	}
 
 	$allowed_gateways = array( 'bkash', 'nagad', 'rocket', 'upay' );
-	$all_gateways     = function_exists( 'WC' ) && WC()->payment_gateways ? WC()->payment_gateways->payment_gateways() : array();
+	$all_gateways     = ( function_exists( 'WC' ) && WC()->payment_gateways ) ? WC()->payment_gateways->payment_gateways() : array();
 	$sales_data       = bpm_get_all_gateway_sales( $allowed_gateways );
-	$grand_total      = array_sum( $sales_data );
+	$grand_total      = is_array( $sales_data ) ? array_sum( $sales_data ) : 0.0;
 
 	$active_gateways_count = 0;
 	foreach ( $allowed_gateways as $slug ) {
-		if ( isset( $all_gateways[ $slug ] ) && 'yes' === $all_gateways[ $slug ]->enabled ) {
+		if ( isset( $all_gateways[ $slug ] ) && is_object( $all_gateways[ $slug ] ) && isset( $all_gateways[ $slug ]->enabled ) && 'yes' === $all_gateways[ $slug ]->enabled ) {
 			$active_gateways_count++;
 		}
 	}
@@ -162,6 +186,7 @@ function bangladeshi_payments_render_general_page() {
 	);
 
 	$plugin_version = defined( 'BPM_VERSION' ) ? BPM_VERSION : '1.0.0';
+	$price_helper   = function_exists( 'wc_price' ) ? 'wc_price' : null;
 	?>
 
 	<div class="wrap bpm-dashboard-shell">
@@ -196,7 +221,15 @@ function bangladeshi_payments_render_general_page() {
 				</div>
 				<div class="bpm-stat-meta">
 					<small><?php esc_html_e( 'Aggregated Revenue (Mobile Wallets)', 'bangladeshi-payments-mobile' ); ?></small>
-					<strong><?php echo wp_kses_post( wc_price( $grand_total ) ); ?></strong>
+					<strong>
+						<?php
+						if ( $price_helper ) {
+							echo wp_kses_post( wc_price( $grand_total ) );
+						} else {
+							echo esc_html( number_format_i18n( $grand_total, 2 ) );
+						}
+						?>
+					</strong>
 				</div>
 			</div>
 			<div class="bpm-stat-tile">
@@ -217,30 +250,30 @@ function bangladeshi_payments_render_general_page() {
 
 		<!-- 4 Real-Brand Gateway Cards -->
 		<div class="bpm-gateway-row">
-			<?php 
+			<?php
 			foreach ( $allowed_gateways as $slug ) :
 				$info        = $gateway_meta[ $slug ];
-				$wc_gateway  = isset( $all_gateways[ $slug ] ) ? $all_gateways[ $slug ] : null;
-				$is_enabled  = $wc_gateway && 'yes' === $wc_gateway->enabled;
-				$acc_number  = $wc_gateway ? $wc_gateway->get_option( 'account_number', '' ) : '';
-				$acc_type    = $wc_gateway ? ucfirst( $wc_gateway->get_option( 'account_type', 'personal' ) ) : 'Personal';
-				$volume      = isset( $sales_data[ $slug ] ) ? $sales_data[ $slug ] : 0.0;
+				$wc_gateway  = ( isset( $all_gateways[ $slug ] ) && is_object( $all_gateways[ $slug ] ) ) ? $all_gateways[ $slug ] : null;
+				$is_enabled  = $wc_gateway && isset( $wc_gateway->enabled ) && 'yes' === $wc_gateway->enabled;
+				$acc_number  = ( $wc_gateway && method_exists( $wc_gateway, 'get_option' ) ) ? (string) $wc_gateway->get_option( 'account_number', '' ) : '';
+				$acc_type    = ( $wc_gateway && method_exists( $wc_gateway, 'get_option' ) ) ? ucfirst( (string) $wc_gateway->get_option( 'account_type', 'personal' ) ) : 'Personal';
+				$volume      = isset( $sales_data[ $slug ] ) ? (float) $sales_data[ $slug ] : 0.0;
 				$manage_link = admin_url( 'admin.php?page=wc-settings&tab=checkout&section=' . $slug );
-				
-				$logo_url = defined( 'BPM_PLUGIN_URL' ) 
-					? BPM_PLUGIN_URL . 'assets/img/' . $slug . '.png' 
+
+				$logo_url = defined( 'BPM_PLUGIN_URL' )
+					? BPM_PLUGIN_URL . 'assets/img/' . $slug . '.png'
 					: plugins_url( 'assets/img/' . $slug . '.png', dirname( __FILE__ ) );
 				?>
 				<div class="bpm-gateway-card">
 					<div>
 						<div class="bpm-gateway-header">
 							<div class="bpm-gateway-logo-box" style="background: <?php echo esc_attr( $info['bg'] ); ?>; border-color: <?php echo esc_attr( $info['border'] ); ?>;">
-								<img 
-									src="<?php echo esc_url( $logo_url ); ?>" 
-									alt="<?php echo esc_attr( $info['label'] ); ?>" 
-									class="bpm-gateway-logo-img bpm-gateway-logo-<?php echo esc_attr( $slug ); ?>" 
-									width="40" 
-									height="40" 
+								<img
+									src="<?php echo esc_url( $logo_url ); ?>"
+									alt="<?php echo esc_attr( $info['label'] ); ?>"
+									class="bpm-gateway-logo-img bpm-gateway-logo-<?php echo esc_attr( $slug ); ?>"
+									width="40"
+									height="40"
 									loading="lazy"
 								/>
 							</div>
@@ -252,11 +285,19 @@ function bangladeshi_payments_render_general_page() {
 
 						<div class="bpm-gateway-body">
 							<h3><?php echo esc_html( $info['label'] ); ?></h3>
-							<span class="bpm-gateway-account-tag"><?php echo esc_html( $acc_type ); ?> &bull; <?php echo $acc_number ? esc_html( $acc_number ) : esc_html__( 'No number set', 'bangladeshi-payments-mobile' ); ?></span>
+							<span class="bpm-gateway-account-tag"><?php echo esc_html( $acc_type ); ?> &bull; <?php echo '' !== $acc_number ? esc_html( $acc_number ) : esc_html__( 'No number set', 'bangladeshi-payments-mobile' ); ?></span>
 
 							<div class="bpm-gateway-revenue-box">
 								<span><?php esc_html_e( 'Total Revenue', 'bangladeshi-payments-mobile' ); ?></span>
-								<strong><?php echo wp_kses_post( wc_price( $volume ) ); ?></strong>
+								<strong>
+									<?php
+									if ( $price_helper ) {
+										echo wp_kses_post( wc_price( $volume ) );
+									} else {
+										echo esc_html( number_format_i18n( $volume, 2 ) );
+									}
+									?>
+								</strong>
 							</div>
 						</div>
 					</div>
@@ -267,7 +308,7 @@ function bangladeshi_payments_render_general_page() {
 						</span>
 						<a href="<?php echo esc_url( $manage_link ); ?>" class="bpm-gateway-config-link">
 							<span><?php esc_html_e( 'Configure', 'bangladeshi-payments-mobile' ); ?></span>
-							<svg class="bpm-gateway-config-svg" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+							<svg class="bpm-gateway-config-svg" viewBox="0 0 24 24" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
 						</a>
 					</div>
 				</div>
@@ -316,7 +357,7 @@ function bangladeshi_payments_render_general_page() {
 								</span>
 							</div>
 							<a href="<?php echo esc_url( admin_url( 'admin.php?page=wc-settings&tab=advanced&section=features' ) ); ?>" class="bpm-hpos-link">
-								<?php esc_html_e( 'Check HPOS Status &rarr;', 'bangladeshi-payments-mobile' ); ?>
+								<?php esc_html_e( 'Check HPOS Status', 'bangladeshi-payments-mobile' ); ?> &rarr;
 							</a>
 						</div>
 					</div>
@@ -330,7 +371,7 @@ function bangladeshi_payments_render_general_page() {
 							<?php esc_html_e( 'Other Free Plugins by Abdullah Nahian', 'bangladeshi-payments-mobile' ); ?>
 						</h2>
 						<a href="https://profiles.wordpress.org/nahian91/#content-plugins" target="_blank" rel="noopener noreferrer" class="bpm-hpos-link">
-							<?php esc_html_e( 'View All on WP.org &rarr;', 'bangladeshi-payments-mobile' ); ?>
+							<?php esc_html_e( 'View All on WP.org', 'bangladeshi-payments-mobile' ); ?> &rarr;
 						</a>
 					</div>
 					<div class="bpm-panel-body">
@@ -403,7 +444,7 @@ function bangladeshi_payments_render_general_page() {
 									<span class="dashicons dashicons-email bpm-contact-icon"></span>
 									<span>nahiansylhet@gmail.com</span>
 								</span>
-								<button type="button" class="bpm-copy-button" onclick="bpmQuickCopy('nahiansylhet@gmail.com', this)">
+								<button type="button" class="bpm-copy-button bpm-quick-copy-btn" data-copy="nahiansylhet@gmail.com">
 									<?php esc_html_e( 'Copy', 'bangladeshi-payments-mobile' ); ?>
 								</button>
 							</li>
@@ -412,7 +453,7 @@ function bangladeshi_payments_render_general_page() {
 									<span class="dashicons dashicons-whatsapp bpm-contact-icon-whatsapp"></span>
 									<span>+8801686195607</span>
 								</span>
-								<button type="button" class="bpm-copy-button" onclick="bpmQuickCopy('+8801686195607', this)">
+								<button type="button" class="bpm-copy-button bpm-quick-copy-btn" data-copy="+8801686195607">
 									<?php esc_html_e( 'Copy', 'bangladeshi-payments-mobile' ); ?>
 								</button>
 							</li>
@@ -432,24 +473,58 @@ function bangladeshi_payments_render_general_page() {
 		</div>
 	</div>
 
-	<script type="text/javascript">
-	function bpmQuickCopy(text, btnElement) {
-		if (navigator.clipboard && navigator.clipboard.writeText) {
-			navigator.clipboard.writeText(text).then(function() {
-				var original = btnElement.innerText;
-				btnElement.innerText = "Copied!";
-				btnElement.style.background = "#dcfce7";
-				btnElement.style.color = "#15803d";
-				btnElement.style.borderColor = "#86efac";
-				setTimeout(function() {
-					btnElement.innerText = original;
-					btnElement.style.background = "";
-					btnElement.style.color = "";
-					btnElement.style.borderColor = "";
-				}, 2000);
-			});
+	<?php
+	$copied_label_json = wp_json_encode( __( 'Copied!', 'bangladeshi-payments-mobile' ) );
+	?>
+	<script>
+	jQuery(function($) {
+		var copiedLabel = <?php echo $copied_label_json ? $copied_label_json : '"Copied!"'; ?>;
+
+		function bpmCopyFallback(text) {
+			var $ta = $('<textarea>').val(text).css({ position: 'fixed', left: '-9999px' }).appendTo('body');
+			$ta[0].select();
+			try {
+				document.execCommand('copy');
+			} catch (err) {}
+			$ta.remove();
 		}
-	}
+
+		$('.bpm-quick-copy-btn').on('click', function() {
+			var $btn = $(this);
+			var text = String($btn.data('copy') || '');
+			if (!text || $btn.data('copying')) {
+				return;
+			}
+			$btn.data('copying', true);
+
+			var markCopied = function() {
+				var original = $btn.text();
+				$btn.text(copiedLabel).css({
+					background: '#dcfce7',
+					color: '#15803d',
+					borderColor: '#86efac'
+				});
+				setTimeout(function() {
+					$btn.text(original).css({
+						background: '',
+						color: '',
+						borderColor: ''
+					});
+					$btn.data('copying', false);
+				}, 2000);
+			};
+
+			if (navigator.clipboard && navigator.clipboard.writeText) {
+				navigator.clipboard.writeText(text).then(markCopied).catch(function() {
+					bpmCopyFallback(text);
+					markCopied();
+				});
+			} else {
+				bpmCopyFallback(text);
+				markCopied();
+			}
+		});
+	});
 	</script>
 	<?php
 }

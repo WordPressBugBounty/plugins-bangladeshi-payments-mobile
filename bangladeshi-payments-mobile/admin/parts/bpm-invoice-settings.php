@@ -16,24 +16,30 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return array
  */
 function bpm_get_store_core_data() {
-	$shop_name = get_bloginfo( 'name' );
+	$shop_name = (string) get_bloginfo( 'name' );
 
-	$custom_logo_id = get_theme_mod( 'custom_logo' );
-	$shop_logo      = $custom_logo_id ? wp_get_attachment_image_url( $custom_logo_id, 'medium' ) : '';
+	$custom_logo_id = absint( get_theme_mod( 'custom_logo' ) );
+	$shop_logo      = $custom_logo_id ? (string) wp_get_attachment_image_url( $custom_logo_id, 'medium' ) : '';
 
-	$address_1 = get_option( 'woocommerce_store_address', '' );
-	$address_2 = get_option( 'woocommerce_store_address_2', '' );
-	$city      = get_option( 'woocommerce_store_city', '' );
-	$postcode  = get_option( 'woocommerce_store_postcode', '' );
-	$country   = function_exists( 'WC' ) && WC()->countries && isset( WC()->countries->countries[ get_option( 'woocommerce_default_country', 'BD' ) ] )
-		? WC()->countries->countries[ get_option( 'woocommerce_default_country', 'BD' ) ]
-		: 'Bangladesh';
+	$address_1 = (string) get_option( 'woocommerce_store_address', '' );
+	$address_2 = (string) get_option( 'woocommerce_store_address_2', '' );
+	$city      = (string) get_option( 'woocommerce_store_city', '' );
+	$postcode  = (string) get_option( 'woocommerce_store_postcode', '' );
+	$country   = 'Bangladesh';
+
+	if ( function_exists( 'WC' ) && WC()->countries && isset( WC()->countries->countries ) && is_array( WC()->countries->countries ) ) {
+		$country_code = (string) get_option( 'woocommerce_default_country', 'BD' );
+		$country_base = explode( ':', $country_code )[0];
+		if ( isset( WC()->countries->countries[ $country_base ] ) ) {
+			$country = (string) WC()->countries->countries[ $country_base ];
+		}
+	}
 
 	$address_parts = array_filter( array( $address_1, $address_2, $city, $postcode, $country ) );
 	$full_address  = ! empty( $address_parts ) ? implode( ', ', $address_parts ) : 'Dhaka, Bangladesh';
 
-	$shop_phone = get_option( 'bpm_invoice_custom_phone', '' );
-	$shop_email = get_option( 'admin_email', '' );
+	$shop_phone = (string) get_option( 'bpm_invoice_custom_phone', '' );
+	$shop_email = (string) get_option( 'admin_email', '' );
 
 	return array(
 		'name'    => $shop_name,
@@ -48,7 +54,7 @@ function bpm_get_store_core_data() {
  * Generate lightweight standalone SVG Barcode (Code 128 subset simulated pattern).
  *
  * @param string $code Order number or string.
- * @return string SVG Markup
+ * @return string SVG Markup.
  */
 function bpm_generate_inline_barcode_svg( $code ) {
 	$code       = (string) $code;
@@ -58,20 +64,52 @@ function bpm_generate_inline_barcode_svg( $code ) {
 	$total_bars = 40 + ( $len * 10 );
 	$svg_width  = $total_bars * $bar_width;
 
-	$svg  = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' . esc_attr( $svg_width ) . ' ' . esc_attr( $height + 14 ) . '" style="max-width:180px;height:auto;display:inline-block;vertical-align:middle;">';
+	$svg  = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' . esc_attr( $svg_width ) . ' ' . esc_attr( $height + 14 ) . '" style="max-width:180px;height:auto;display:inline-block;vertical-align:middle;" aria-hidden="true">';
 	$x    = 6;
 	$hash = crc32( $code );
 
 	for ( $i = 0; $i < 32; $i++ ) {
 		$w    = ( ( $hash >> ( $i % 31 ) ) & 1 ) ? 2 : 4;
-		$svg .= '<rect x="' . $x . '" y="0" width="' . $w . '" height="' . $height . '" fill="#0f172a" />';
+		$svg .= '<rect x="' . esc_attr( $x ) . '" y="0" width="' . esc_attr( $w ) . '" height="' . esc_attr( $height ) . '" fill="#0f172a" />';
 		$x   += $w + 2;
 	}
 
-	$svg .= '<text x="50%" y="' . ( $height + 12 ) . '" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#475569" text-anchor="middle" letter-spacing="1">*' . esc_html( $code ) . '*</text>';
+	$svg .= '<text x="50%" y="' . esc_attr( $height + 12 ) . '" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#475569" text-anchor="middle" letter-spacing="1">*' . esc_html( $code ) . '*</text>';
 	$svg .= '</svg>';
 
 	return $svg;
+}
+
+/**
+ * Allowed tags for standalone barcode SVG.
+ *
+ * @return array
+ */
+function bpm_allowed_barcode_svg_tags() {
+	return array(
+		'svg'  => array(
+			'xmlns'   => true,
+			'viewBox' => true,
+			'style'   => true,
+		),
+		'rect' => array(
+			'x'      => true,
+			'y'      => true,
+			'width'  => true,
+			'height' => true,
+			'fill'   => true,
+		),
+		'text' => array(
+			'x'              => true,
+			'y'              => true,
+			'font-family'    => true,
+			'font-size'      => true,
+			'font-weight'    => true,
+			'fill'           => true,
+			'text-anchor'    => true,
+			'letter-spacing' => true,
+		),
+	);
 }
 
 /**
@@ -87,23 +125,24 @@ function bpm_save_invoice_settings() {
 	if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['bpm_invoice_settings_nonce'] ) ), 'bpm_save_invoice_settings_action' ) ) {
 		return array(
 			'type'    => 'error',
-			'title'   => __( 'Verification Failed', 'bangladeshi-payments-mobile' ),
-			'message' => __( 'Security check failed. Please refresh and try again.', 'bangladeshi-payments-mobile' ),
+			'title'   => __( 'Error (ত্রুটি)', 'bangladeshi-payments-mobile' ),
+			'message' => __( 'Security check failed. Please refresh the page and try again.', 'bangladeshi-payments-mobile' ),
 		);
 	}
 
 	if ( ! current_user_can( 'manage_woocommerce' ) && ! current_user_can( 'manage_options' ) ) {
 		return array(
 			'type'    => 'error',
-			'title'   => __( 'Access Denied', 'bangladeshi-payments-mobile' ),
-			'message' => __( 'Unauthorized user permissions.', 'bangladeshi-payments-mobile' ),
+			'title'   => __( 'Permission Denied', 'bangladeshi-payments-mobile' ),
+			'message' => __( 'You do not have permission to change these settings.', 'bangladeshi-payments-mobile' ),
 		);
 	}
 
 	$enable_invoice   = isset( $_POST['bpm_enable_invoices'] ) ? 'yes' : 'no';
 	$custom_phone     = isset( $_POST['bpm_invoice_custom_phone'] ) ? sanitize_text_field( wp_unslash( $_POST['bpm_invoice_custom_phone'] ) ) : '';
 	$footer_note      = isset( $_POST['bpm_invoice_footer_note'] ) ? sanitize_textarea_field( wp_unslash( $_POST['bpm_invoice_footer_note'] ) ) : '';
-	$slip_format      = ( isset( $_POST['bpm_slip_format'] ) && 'a4' === $_POST['bpm_slip_format'] ) ? 'a4' : '80mm';
+	$raw_format       = isset( $_POST['bpm_slip_format'] ) ? sanitize_key( wp_unslash( $_POST['bpm_slip_format'] ) ) : '80mm';
+	$slip_format      = ( 'a4' === $raw_format ) ? 'a4' : '80mm';
 	$show_trx_details = isset( $_POST['bpm_invoice_show_trx_details'] ) ? 'yes' : 'no';
 	$show_barcode     = isset( $_POST['bpm_invoice_show_barcode'] ) ? 'yes' : 'no';
 	$show_signature   = isset( $_POST['bpm_invoice_show_signature'] ) ? 'yes' : 'no';
@@ -120,8 +159,8 @@ function bpm_save_invoice_settings() {
 
 	return array(
 		'type'    => 'success',
-		'title'   => __( 'Settings Saved!', 'bangladeshi-payments-mobile' ),
-		'message' => __( 'Invoicing & Thermal Printing configurations updated successfully.', 'bangladeshi-payments-mobile' ),
+		'title'   => __( 'Saved (সেভ হয়েছে)', 'bangladeshi-payments-mobile' ),
+		'message' => __( 'Invoice and slip settings have been saved.', 'bangladeshi-payments-mobile' ),
 	);
 }
 
@@ -133,10 +172,9 @@ function bpm_render_invoice_settings_tab() {
 
 	$store_info = bpm_get_store_core_data();
 
-	// All toggles default to 'no'
 	$enable_invoice   = get_option( 'bpm_enable_invoices', 'no' );
-	$custom_phone     = get_option( 'bpm_invoice_custom_phone', '' );
-	$footer_note      = get_option( 'bpm_invoice_footer_note', 'ডেলিভারি ম্যানের সামনে প্রোডাক্টটি চেক করে রিসিভ করুন।' );
+	$custom_phone     = (string) get_option( 'bpm_invoice_custom_phone', '' );
+	$footer_note      = (string) get_option( 'bpm_invoice_footer_note', 'ডেলিভারি ম্যানের সামনে প্রোডাক্টটি চেক করে রিসিভ করুন।' );
 	$slip_format      = get_option( 'bpm_slip_format', '80mm' );
 	$show_trx_details = get_option( 'bpm_invoice_show_trx_details', 'no' );
 	$show_barcode     = get_option( 'bpm_invoice_show_barcode', 'no' );
@@ -145,10 +183,9 @@ function bpm_render_invoice_settings_tab() {
 	?>
 
 	<div class="bpm-invoice-shell">
-		<?php if ( ! empty( $save_notice ) ) : ?>
-			<!-- Top-Anchored Floating Notification -->
+		<?php if ( ! empty( $save_notice ) && is_array( $save_notice ) ) : ?>
 			<div class="bpm-top-toast-anchor">
-				<div class="bpm-top-toast bpm-toast-<?php echo esc_attr( $save_notice['type'] ); ?>" id="bpm_save_toast">
+				<div class="bpm-top-toast bpm-toast-<?php echo esc_attr( $save_notice['type'] ); ?>" id="bpm_save_toast" role="status" aria-live="polite">
 					<div class="bpm-toast-body">
 						<div class="bpm-toast-icon-box">
 							<?php if ( 'success' === $save_notice['type'] ) : ?>
@@ -162,7 +199,7 @@ function bpm_render_invoice_settings_tab() {
 							<p class="bpm-toast-desc"><?php echo esc_html( $save_notice['message'] ); ?></p>
 						</div>
 					</div>
-					<button type="button" class="bpm-toast-close" onclick="document.getElementById('bpm_save_toast').remove();" aria-label="<?php esc_attr_e( 'Close', 'bangladeshi-payments-mobile' ); ?>">
+					<button type="button" class="bpm-toast-close" id="bpm_invoice_toast_close" aria-label="<?php esc_attr_e( 'Close', 'bangladeshi-payments-mobile' ); ?>">
 						<svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
 					</button>
 				</div>
@@ -175,37 +212,37 @@ function bpm_render_invoice_settings_tab() {
 			<div class="bpm-split-grid">
 				<!-- Left: Configuration Form -->
 				<div>
-					<!-- Section 1: Store Core Data -->
+					<!-- Section 1: Store Info -->
 					<div class="bpm-setting-card">
 						<div class="bpm-card-header">
 							<div class="bpm-icon-badge">
-								<span class="dashicons dashicons-admin-site"></span>
+								<span class="dashicons dashicons-admin-site" aria-hidden="true"></span>
 							</div>
 							<div>
-								<h2>1. Store Identity & Core Data</h2>
-								<p>Synced with WordPress & WooCommerce Core configurations</p>
+								<h2><?php esc_html_e( '1. Store Info (শপের তথ্য)', 'bangladeshi-payments-mobile' ); ?></h2>
+								<p><?php esc_html_e( 'Taken automatically from your WordPress and WooCommerce settings.', 'bangladeshi-payments-mobile' ); ?></p>
 							</div>
 						</div>
 
 						<div class="bpm-inherited-box">
 							<div class="bpm-inherited-item">
-								<span>Store Name (WP Title):</span>
+								<span><?php esc_html_e( 'Shop Name (শপের নাম):', 'bangladeshi-payments-mobile' ); ?></span>
 								<strong><?php echo esc_html( $store_info['name'] ); ?></strong>
 							</div>
 							<div class="bpm-inherited-item">
-								<span>Physical Address (WC):</span>
+								<span><?php esc_html_e( 'Shop Address (ঠিকানা):', 'bangladeshi-payments-mobile' ); ?></span>
 								<strong><?php echo esc_html( $store_info['address'] ); ?></strong>
 							</div>
 							<div class="bpm-inherited-item">
-								<span>Custom Logo:</span>
-								<strong><?php echo ! empty( $store_info['logo'] ) ? 'Inherited from Customizer' : 'Default Text Header'; ?></strong>
+								<span><?php esc_html_e( 'Logo (লোগো):', 'bangladeshi-payments-mobile' ); ?></span>
+								<strong><?php echo ! empty( $store_info['logo'] ) ? esc_html__( 'Site Logo is set', 'bangladeshi-payments-mobile' ) : esc_html__( 'No logo set (Shop name will show)', 'bangladeshi-payments-mobile' ); ?></strong>
 							</div>
 						</div>
 
 						<div class="bpm-toggle-row">
 							<div>
-								<span class="bpm-toggle-title">Enable Invoicing & Print Actions</span>
-								<p class="bpm-toggle-desc">Adds 1-click print buttons to WooCommerce orders table & details view.</p>
+								<span class="bpm-toggle-title"><?php esc_html_e( 'Enable Invoice & Slip Print', 'bangladeshi-payments-mobile' ); ?></span>
+								<p class="bpm-toggle-desc"><?php esc_html_e( 'Show Slip and A4 print buttons on orders.', 'bangladeshi-payments-mobile' ); ?></p>
 							</div>
 							<label class="bpm-switch">
 								<input type="checkbox" name="bpm_enable_invoices" value="yes" <?php checked( 'yes', $enable_invoice ); ?>>
@@ -214,44 +251,44 @@ function bpm_render_invoice_settings_tab() {
 						</div>
 
 						<div class="bpm-form-group bpm-form-group-mt">
-							<label class="bpm-label" for="bpm_invoice_custom_phone">Support Hotline (For Invoices)</label>
-							<input 
-								type="text" 
-								name="bpm_invoice_custom_phone" 
-								id="bpm_invoice_custom_phone" 
-								value="<?php echo esc_attr( $custom_phone ); ?>" 
-								class="bpm-input-field bpm-live-input" 
+							<label class="bpm-label" for="bpm_invoice_custom_phone"><?php esc_html_e( 'Support Phone (হেল্পলাইন নম্বর)', 'bangladeshi-payments-mobile' ); ?></label>
+							<input
+								type="text"
+								name="bpm_invoice_custom_phone"
+								id="bpm_invoice_custom_phone"
+								value="<?php echo esc_attr( $custom_phone ); ?>"
+								class="bpm-input-field bpm-live-input"
 								placeholder="+8801700000000"
 								data-target="#live_shop_phone"
 							>
-							<p class="bpm-field-hint">Printed as the primary helpline on packaging slips and invoices.</p>
+							<p class="bpm-field-hint"><?php esc_html_e( 'This phone number will print on your invoice and slip.', 'bangladeshi-payments-mobile' ); ?></p>
 						</div>
 					</div>
 
-					<!-- Section 2: Format & Visual Modules -->
+					<!-- Section 2: Print Options -->
 					<div class="bpm-setting-card">
 						<div class="bpm-card-header">
 							<div class="bpm-icon-badge">
-								<span class="dashicons dashicons-printer"></span>
+								<span class="dashicons dashicons-printer" aria-hidden="true"></span>
 							</div>
 							<div>
-								<h2>2. Format, Barcode & Delivery Modules</h2>
-								<p>Paper format, scannable order barcodes, and delivery signatures</p>
+								<h2><?php esc_html_e( '2. Print Options (প্রিন্ট অপশন)', 'bangladeshi-payments-mobile' ); ?></h2>
+								<p><?php esc_html_e( 'Choose paper size and what details to show on print.', 'bangladeshi-payments-mobile' ); ?></p>
 							</div>
 						</div>
 
 						<div class="bpm-form-group">
-							<label class="bpm-label" for="bpm_slip_format">Default Thermal POS Printer Format</label>
+							<label class="bpm-label" for="bpm_slip_format"><?php esc_html_e( 'Slip Paper Size (স্লিপ পেপার সাইজ)', 'bangladeshi-payments-mobile' ); ?></label>
 							<select name="bpm_slip_format" id="bpm_slip_format" class="bpm-input-field">
-								<option value="80mm" <?php selected( '80mm', $slip_format ); ?>>80mm Standard POS Thermal Receipt (Recommended)</option>
-								<option value="a4" <?php selected( 'a4', $slip_format ); ?>>A4 Full Page Document</option>
+								<option value="80mm" <?php selected( '80mm', $slip_format ); ?>><?php esc_html_e( '80mm Thermal POS Slip (ছোট প্রিন্টারের জন্য)', 'bangladeshi-payments-mobile' ); ?></option>
+								<option value="a4" <?php selected( 'a4', $slip_format ); ?>><?php esc_html_e( 'A4 Full Page (বড় পেপারের জন্য)', 'bangladeshi-payments-mobile' ); ?></option>
 							</select>
 						</div>
 
 						<div class="bpm-toggle-row">
 							<div>
-								<span class="bpm-toggle-title">Show MFS TrxID & Verification Badge</span>
-								<p class="bpm-toggle-desc">Print bKash/Nagad/Rocket TrxID, payer number, and Paid/Due badge.</p>
+								<span class="bpm-toggle-title"><?php esc_html_e( 'Show Payment & TrxID', 'bangladeshi-payments-mobile' ); ?></span>
+								<p class="bpm-toggle-desc"><?php esc_html_e( 'Show bKash/Nagad/Rocket number, TrxID, and Paid/Due status.', 'bangladeshi-payments-mobile' ); ?></p>
 							</div>
 							<label class="bpm-switch">
 								<input type="checkbox" id="bpm_live_trx_toggle" name="bpm_invoice_show_trx_details" value="yes" <?php checked( 'yes', $show_trx_details ); ?>>
@@ -261,8 +298,8 @@ function bpm_render_invoice_settings_tab() {
 
 						<div class="bpm-toggle-row">
 							<div>
-								<span class="bpm-toggle-title">Print Scannable Order Barcode</span>
-								<p class="bpm-toggle-desc">Renders an inline Code128 vector barcode for courier hub sorting.</p>
+								<span class="bpm-toggle-title"><?php esc_html_e( 'Show Order Barcode', 'bangladeshi-payments-mobile' ); ?></span>
+								<p class="bpm-toggle-desc"><?php esc_html_e( 'Show a barcode with the order number.', 'bangladeshi-payments-mobile' ); ?></p>
 							</div>
 							<label class="bpm-switch">
 								<input type="checkbox" id="bpm_live_barcode_toggle" name="bpm_invoice_show_barcode" value="yes" <?php checked( 'yes', $show_barcode ); ?>>
@@ -272,8 +309,8 @@ function bpm_render_invoice_settings_tab() {
 
 						<div class="bpm-toggle-row">
 							<div>
-								<span class="bpm-toggle-title">Rider & Customer Signature Line</span>
-								<p class="bpm-toggle-desc">Physical proof of delivery signature slots for Cash on Delivery couriers.</p>
+								<span class="bpm-toggle-title"><?php esc_html_e( 'Show Signature Lines', 'bangladeshi-payments-mobile' ); ?></span>
+								<p class="bpm-toggle-desc"><?php esc_html_e( 'Show signature lines for customer and delivery person.', 'bangladeshi-payments-mobile' ); ?></p>
 							</div>
 							<label class="bpm-switch">
 								<input type="checkbox" id="bpm_live_signature_toggle" name="bpm_invoice_show_signature" value="yes" <?php checked( 'yes', $show_signature ); ?>>
@@ -283,8 +320,8 @@ function bpm_render_invoice_settings_tab() {
 
 						<div class="bpm-toggle-row">
 							<div>
-								<span class="bpm-toggle-title">Auto-Open Print Dialog</span>
-								<p class="bpm-toggle-desc">Automatically triggers browser print popup upon opening document.</p>
+								<span class="bpm-toggle-title"><?php esc_html_e( 'Open Print Window Automatically', 'bangladeshi-payments-mobile' ); ?></span>
+								<p class="bpm-toggle-desc"><?php esc_html_e( 'Open the browser print box right when the page opens.', 'bangladeshi-payments-mobile' ); ?></p>
 							</div>
 							<label class="bpm-switch">
 								<input type="checkbox" name="bpm_invoice_autoprint" value="yes" <?php checked( 'yes', $auto_print ); ?>>
@@ -293,34 +330,34 @@ function bpm_render_invoice_settings_tab() {
 						</div>
 
 						<div class="bpm-form-group bpm-form-group-mt">
-							<label class="bpm-label" for="bpm_invoice_footer_note">Parcel Notice / Return Policy</label>
-							<textarea 
-								name="bpm_invoice_footer_note" 
-								id="bpm_invoice_footer_note" 
-								rows="2" 
-								class="bpm-textarea-field bpm-live-input" 
+							<label class="bpm-label" for="bpm_invoice_footer_note"><?php esc_html_e( 'Bottom Note (নিচের নোট / নির্দেশনা)', 'bangladeshi-payments-mobile' ); ?></label>
+							<textarea
+								name="bpm_invoice_footer_note"
+								id="bpm_invoice_footer_note"
+								rows="2"
+								class="bpm-textarea-field bpm-live-input"
 								data-target="#live_footer_note"
 							><?php echo esc_textarea( $footer_note ); ?></textarea>
 						</div>
 					</div>
 
 					<button type="submit" class="bpm-save-btn">
-						<svg class="bpm-btn-svg" viewBox="0 0 24 24">
+						<svg class="bpm-btn-svg" viewBox="0 0 24 24" aria-hidden="true">
 							<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
 							<polyline points="17 21 17 13 7 13 7 21"></polyline>
 							<polyline points="7 3 7 8 15 8"></polyline>
 						</svg>
-						<?php esc_html_e( 'Save All Settings', 'bangladeshi-payments-mobile' ); ?>
+						<?php esc_html_e( 'Save Settings (সেভ করুন)', 'bangladeshi-payments-mobile' ); ?>
 					</button>
 				</div>
 
-				<!-- Right: Interactive Live Preview Pane -->
+				<!-- Right: Live Preview -->
 				<div class="bpm-preview-pane">
 					<div class="bpm-preview-nav">
-						<span class="bpm-preview-heading">Interactive Document Preview</span>
+						<span class="bpm-preview-heading"><?php esc_html_e( 'Live Preview (লাইভ প্রিভিউ)', 'bangladeshi-payments-mobile' ); ?></span>
 						<div class="bpm-preview-switch">
-							<button type="button" class="bpm-preview-btn active" id="btn_preview_a4">A4 Tax Invoice</button>
-							<button type="button" class="bpm-preview-btn" id="btn_preview_80">80mm POS Slip</button>
+							<button type="button" class="bpm-preview-btn active" id="btn_preview_a4"><?php esc_html_e( 'A4 Invoice', 'bangladeshi-payments-mobile' ); ?></button>
+							<button type="button" class="bpm-preview-btn" id="btn_preview_80"><?php esc_html_e( '80mm Slip', 'bangladeshi-payments-mobile' ); ?></button>
 						</div>
 					</div>
 
@@ -337,37 +374,37 @@ function bpm_render_invoice_settings_tab() {
 									<?php echo esc_html( $store_info['address'] ); ?>
 								</p>
 								<p class="bpm-preview-subtext">
-									Hotline: <span id="live_shop_phone"><?php echo esc_html( $custom_phone ? $custom_phone : '+8801700000000' ); ?></span>
+									<?php esc_html_e( 'Phone:', 'bangladeshi-payments-mobile' ); ?> <span id="live_shop_phone"><?php echo esc_html( '' !== $custom_phone ? $custom_phone : '+8801700000000' ); ?></span>
 								</p>
 							</div>
 							<div class="bpm-preview-header-right">
-								<strong id="live_doc_title" class="bpm-preview-doc-title">TAX INVOICE</strong>
+								<strong id="live_doc_title" class="bpm-preview-doc-title"><?php esc_html_e( 'INVOICE', 'bangladeshi-payments-mobile' ); ?></strong>
 								<span class="bpm-preview-order-number">#SAMPLE-1082</span>
-								<span class="bpm-preview-date">Date: <?php echo esc_html( gmdate( 'd M, Y' ) ); ?></span>
+								<span class="bpm-preview-date"><?php echo esc_html( gmdate( 'd M, Y' ) ); ?></span>
 							</div>
 						</div>
 
 						<div class="bpm-preview-info-row">
 							<div>
-								<span class="bpm-preview-label">Delivered To:</span>
+								<span class="bpm-preview-label"><?php esc_html_e( 'Customer (কাস্টমার):', 'bangladeshi-payments-mobile' ); ?></span>
 								<strong class="bpm-preview-cust-name">Kazi Tanvir Hasan</strong>
-								Phone: 01711223344<br>
+								<?php esc_html_e( 'Phone:', 'bangladeshi-payments-mobile' ); ?> 01711223344<br>
 								Dhanmondi, Dhaka - 1209
 							</div>
 							<div id="live_trx_box" class="bpm-preview-trx-box <?php echo 'yes' === $show_trx_details ? '' : 'is-hidden'; ?>">
-								<span class="bpm-preview-label">Payment Breakdown:</span>
-								Method: <strong>bKash Manual</strong><br>
+								<span class="bpm-preview-label"><?php esc_html_e( 'Payment Info:', 'bangladeshi-payments-mobile' ); ?></span>
+								<?php esc_html_e( 'Method:', 'bangladeshi-payments-mobile' ); ?> <strong>bKash</strong><br>
 								TrxID: <strong>9K28JA7L</strong><br>
-								<span class="bpm-preview-paid-badge">PAID IN FULL</span>
+								<span class="bpm-preview-paid-badge"><?php esc_html_e( 'PAID', 'bangladeshi-payments-mobile' ); ?></span>
 							</div>
 						</div>
 
 						<table class="bpm-preview-table">
 							<thead>
 								<tr class="bpm-preview-thead-tr">
-									<th class="bpm-preview-th">Item Description</th>
-									<th class="bpm-preview-th-center">Qty</th>
-									<th class="bpm-preview-th-right">Total</th>
+									<th class="bpm-preview-th"><?php esc_html_e( 'Item', 'bangladeshi-payments-mobile' ); ?></th>
+									<th class="bpm-preview-th-center"><?php esc_html_e( 'Qty', 'bangladeshi-payments-mobile' ); ?></th>
+									<th class="bpm-preview-th-right"><?php esc_html_e( 'Total', 'bangladeshi-payments-mobile' ); ?></th>
 								</tr>
 							</thead>
 							<tbody>
@@ -384,27 +421,27 @@ function bpm_render_invoice_settings_tab() {
 							</tbody>
 							<tfoot>
 								<tr>
-									<td colspan="2" class="bpm-preview-total-label">Subtotal:</td>
+									<td colspan="2" class="bpm-preview-total-label"><?php esc_html_e( 'Subtotal:', 'bangladeshi-payments-mobile' ); ?></td>
 									<td class="bpm-preview-total-val">৳1,850</td>
 								</tr>
 								<tr>
-									<td colspan="2" class="bpm-preview-total-label">Delivery Fee:</td>
+									<td colspan="2" class="bpm-preview-total-label"><?php esc_html_e( 'Delivery:', 'bangladeshi-payments-mobile' ); ?></td>
 									<td class="bpm-preview-total-val">৳70</td>
 								</tr>
 								<tr>
-									<td colspan="2" class="bpm-preview-total-label bpm-preview-grand-total">Grand Total:</td>
+									<td colspan="2" class="bpm-preview-total-label bpm-preview-grand-total"><?php esc_html_e( 'Total:', 'bangladeshi-payments-mobile' ); ?></td>
 									<td class="bpm-preview-total-val bpm-preview-grand-total-val">৳1,920</td>
 								</tr>
 							</tfoot>
 						</table>
 
 						<div id="live_barcode_box" class="bpm-preview-barcode-wrap <?php echo 'yes' === $show_barcode ? '' : 'is-hidden'; ?>">
-							<?php echo bpm_generate_inline_barcode_svg( 'SAMPLE-1082' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+							<?php echo wp_kses( bpm_generate_inline_barcode_svg( 'SAMPLE-1082' ), bpm_allowed_barcode_svg_tags() ); ?>
 						</div>
 
 						<div id="live_signature_box" class="bpm-preview-sig-wrap <?php echo 'yes' === $show_signature ? '' : 'is-hidden'; ?>">
-							<div class="bpm-preview-sig-col">Customer Signature</div>
-							<div class="bpm-preview-sig-col">Authorized Officer</div>
+							<div class="bpm-preview-sig-col"><?php esc_html_e( 'Customer Sign', 'bangladeshi-payments-mobile' ); ?></div>
+							<div class="bpm-preview-sig-col"><?php esc_html_e( 'Received By', 'bangladeshi-payments-mobile' ); ?></div>
 						</div>
 
 						<div id="live_footer_note" class="bpm-preview-footer-note">
@@ -417,8 +454,11 @@ function bpm_render_invoice_settings_tab() {
 	</div>
 
 	<script>
-	jQuery(document).ready(function($) {
-		// Auto-dismiss top toast notification smoothly after 4.5 seconds
+	jQuery(function($) {
+		$('#bpm_invoice_toast_close').on('click', function() {
+			$(this).closest('.bpm-top-toast-anchor').remove();
+		});
+
 		var $topToast = $('#bpm_save_toast');
 		if ($topToast.length) {
 			setTimeout(function() {
@@ -427,14 +467,17 @@ function bpm_render_invoice_settings_tab() {
 					'transform': 'translateY(-16px) scale(0.96)'
 				});
 				setTimeout(function() {
-					$topToast.parent().remove();
+					$topToast.closest('.bpm-top-toast-anchor').remove();
 				}, 320);
 			}, 4500);
 		}
 
 		$('.bpm-live-input').on('input', function() {
 			var target = $(this).data('target');
-			var val = $(this).val();
+			var val    = $(this).val();
+			if (!target) {
+				return;
+			}
 			if (target === '#live_shop_phone') {
 				$(target).text(val ? val : '+8801700000000');
 			} else {
@@ -458,14 +501,14 @@ function bpm_render_invoice_settings_tab() {
 			$('.bpm-preview-btn').removeClass('active');
 			$(this).addClass('active');
 			$('#bpm_preview_canvas').removeClass('bpm-view-thermal-80').addClass('bpm-view-a4');
-			$('#live_doc_title').text('TAX INVOICE');
+			$('#live_doc_title').text('INVOICE');
 		});
 
 		$('#btn_preview_80').on('click', function() {
 			$('.bpm-preview-btn').removeClass('active');
 			$(this).addClass('active');
 			$('#bpm_preview_canvas').removeClass('bpm-view-a4').addClass('bpm-view-thermal-80');
-			$('#live_doc_title').text('POS SLIP (80mm)');
+			$('#live_doc_title').text('80mm SLIP');
 		});
 	});
 	</script>
@@ -474,11 +517,14 @@ function bpm_render_invoice_settings_tab() {
 
 /**
  * Register dedicated "Print" column in WooCommerce Orders List.
+ *
+ * @param array $columns Existing columns.
+ * @return array
  */
 add_filter( 'manage_woocommerce_page_wc-orders_columns', 'bpm_register_order_print_column' );
 add_filter( 'manage_edit-shop_order_columns', 'bpm_register_order_print_column' );
 function bpm_register_order_print_column( $columns ) {
-	if ( 'yes' !== get_option( 'bpm_enable_invoices', 'no' ) ) {
+	if ( 'yes' !== get_option( 'bpm_enable_invoices', 'no' ) || ! is_array( $columns ) ) {
 		return $columns;
 	}
 
@@ -486,12 +532,12 @@ function bpm_register_order_print_column( $columns ) {
 	foreach ( $columns as $key => $column ) {
 		$new_columns[ $key ] = $column;
 		if ( 'order_status' === $key ) {
-			$new_columns['bpm_print_docs'] = __( 'Print Documents', 'bangladeshi-payments-mobile' );
+			$new_columns['bpm_print_docs'] = __( 'Print', 'bangladeshi-payments-mobile' );
 		}
 	}
 
 	if ( ! isset( $new_columns['bpm_print_docs'] ) ) {
-		$new_columns['bpm_print_docs'] = __( 'Print Documents', 'bangladeshi-payments-mobile' );
+		$new_columns['bpm_print_docs'] = __( 'Print', 'bangladeshi-payments-mobile' );
 	}
 
 	return $new_columns;
@@ -499,31 +545,57 @@ function bpm_register_order_print_column( $columns ) {
 
 /**
  * Render Print Buttons inside the Orders Table Column.
+ *
+ * @param string       $column       Column name.
+ * @param int|WC_Order $order_or_id  Order ID or order object.
  */
 add_action( 'manage_woocommerce_page_wc-orders_custom_column', 'bpm_render_order_print_column_content', 10, 2 );
 add_action( 'manage_shop_order_posts_custom_column', 'bpm_render_order_print_column_content', 10, 2 );
 function bpm_render_order_print_column_content( $column, $order_or_id ) {
-	if ( 'bpm_print_docs' !== $column ) {
+	if ( 'bpm_print_docs' !== $column || ! function_exists( 'wc_get_order' ) ) {
 		return;
 	}
 
-	$order = is_numeric( $order_or_id ) ? wc_get_order( $order_or_id ) : $order_or_id;
-	if ( ! $order ) {
+	$order = ( $order_or_id instanceof WC_Order ) ? $order_or_id : wc_get_order( $order_or_id );
+	if ( ! is_a( $order, 'WC_Order' ) ) {
 		return;
 	}
 
-	$order_id    = $order->get_id();
-	$invoice_url = wp_nonce_url( admin_url( 'admin.php?bpm_action=print_doc&doc_type=invoice&order_id=' . $order_id ), 'bpm_print_doc_action', 'bpm_print_nonce' );
-	$slip_url    = wp_nonce_url( admin_url( 'admin.php?bpm_action=print_doc&doc_type=slip&order_id=' . $order_id ), 'bpm_print_doc_action', 'bpm_print_nonce' );
+	$order_id    = absint( $order->get_id() );
+	$invoice_url = wp_nonce_url(
+		add_query_arg(
+			array(
+				'bpm_action' => 'print_doc',
+				'doc_type'   => 'invoice',
+				'order_id'   => $order_id,
+			),
+			admin_url( 'admin.php' )
+		),
+		'bpm_print_doc_action',
+		'bpm_print_nonce'
+	);
+
+	$slip_url = wp_nonce_url(
+		add_query_arg(
+			array(
+				'bpm_action' => 'print_doc',
+				'doc_type'   => 'slip',
+				'order_id'   => $order_id,
+			),
+			admin_url( 'admin.php' )
+		),
+		'bpm_print_doc_action',
+		'bpm_print_nonce'
+	);
 	?>
 	<div class="bpm-order-actions-wrap">
-		<a href="<?php echo esc_url( $slip_url ); ?>" target="_blank" title="<?php esc_attr_e( 'Print 80mm POS Thermal Slip', 'bangladeshi-payments-mobile' ); ?>" class="bpm-btn-pos-slip">
-			<svg class="bpm-action-btn-svg" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+		<a href="<?php echo esc_url( $slip_url ); ?>" target="_blank" rel="noopener noreferrer" title="<?php esc_attr_e( 'Print 80mm Slip', 'bangladeshi-payments-mobile' ); ?>" class="bpm-btn-pos-slip">
+			<svg class="bpm-action-btn-svg" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
 			<span><?php esc_html_e( 'Slip', 'bangladeshi-payments-mobile' ); ?></span>
 		</a>
 
-		<a href="<?php echo esc_url( $invoice_url ); ?>" target="_blank" title="<?php esc_attr_e( 'Print A4 Tax Invoice', 'bangladeshi-payments-mobile' ); ?>" class="bpm-btn-a4-invoice">
-			<svg class="bpm-action-btn-svg" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+		<a href="<?php echo esc_url( $invoice_url ); ?>" target="_blank" rel="noopener noreferrer" title="<?php esc_attr_e( 'Print A4 Invoice', 'bangladeshi-payments-mobile' ); ?>" class="bpm-btn-a4-invoice">
+			<svg class="bpm-action-btn-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
 			<span><?php esc_html_e( 'A4', 'bangladeshi-payments-mobile' ); ?></span>
 		</a>
 	</div>
@@ -535,17 +607,17 @@ function bpm_render_order_print_column_content( $column, $order_or_id ) {
  */
 add_action( 'add_meta_boxes', 'bpm_register_edit_order_print_metabox' );
 function bpm_register_edit_order_print_metabox() {
-	if ( 'yes' !== get_option( 'bpm_enable_invoices', 'no' ) ) {
+	if ( 'yes' !== get_option( 'bpm_enable_invoices', 'no' ) || ! function_exists( 'wc_get_page_screen_id' ) ) {
 		return;
 	}
 
 	$screen = class_exists( '\Automattic\WooCommerce\Utilities\OrderUtil' ) && \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled()
-		? wc_get_page_screen_id( 'shop_order' )
+		? wc_get_page_screen_id( 'shop-order' )
 		: 'shop_order';
 
 	add_meta_box(
 		'bpm_order_print_metabox',
-		__( 'Print Documents (BD Payments)', 'bangladeshi-payments-mobile' ),
+		__( 'Print Invoice & Slip', 'bangladeshi-payments-mobile' ),
 		'bpm_render_edit_order_print_metabox',
 		$screen,
 		'side',
@@ -555,35 +627,72 @@ function bpm_register_edit_order_print_metabox() {
 
 /**
  * Render Meta Box Content with 1-Click Print Actions.
+ *
+ * @param WP_Post|WC_Order $post_or_order_object Order object or post.
  */
 function bpm_render_edit_order_print_metabox( $post_or_order_object ) {
-	$order = ( $post_or_order_object instanceof \WC_Order ) ? $post_or_order_object : wc_get_order( $post_or_order_object->ID );
-	if ( ! $order ) {
+	if ( ! function_exists( 'wc_get_order' ) ) {
 		return;
 	}
 
-	$order_id    = $order->get_id();
-	$invoice_url = wp_nonce_url( admin_url( 'admin.php?bpm_action=print_doc&doc_type=invoice&order_id=' . $order_id ), 'bpm_print_doc_action', 'bpm_print_nonce' );
-	$slip_url    = wp_nonce_url( admin_url( 'admin.php?bpm_action=print_doc&doc_type=slip&order_id=' . $order_id ), 'bpm_print_doc_action', 'bpm_print_nonce' );
+	$order = null;
+	if ( $post_or_order_object instanceof WC_Order ) {
+		$order = $post_or_order_object;
+	} elseif ( is_object( $post_or_order_object ) && isset( $post_or_order_object->ID ) ) {
+		$order = wc_get_order( absint( $post_or_order_object->ID ) );
+	} elseif ( is_numeric( $post_or_order_object ) ) {
+		$order = wc_get_order( absint( $post_or_order_object ) );
+	}
 
-	$method_slug = $order->get_payment_method();
-	$trx_id      = $order->get_meta( "_{$method_slug}_transaction_id", true );
+	if ( ! is_a( $order, 'WC_Order' ) ) {
+		return;
+	}
+
+	$order_id    = absint( $order->get_id() );
+	$invoice_url = wp_nonce_url(
+		add_query_arg(
+			array(
+				'bpm_action' => 'print_doc',
+				'doc_type'   => 'invoice',
+				'order_id'   => $order_id,
+			),
+			admin_url( 'admin.php' )
+		),
+		'bpm_print_doc_action',
+		'bpm_print_nonce'
+	);
+
+	$slip_url = wp_nonce_url(
+		add_query_arg(
+			array(
+				'bpm_action' => 'print_doc',
+				'doc_type'   => 'slip',
+				'order_id'   => $order_id,
+			),
+			admin_url( 'admin.php' )
+		),
+		'bpm_print_doc_action',
+		'bpm_print_nonce'
+	);
+
+	$method_slug = sanitize_key( (string) $order->get_payment_method() );
+	$trx_id      = (string) $order->get_meta( "_{$method_slug}_transaction_id", true );
 	?>
 	<div class="bpm-metabox-stack">
-		<?php if ( $trx_id ) : ?>
+		<?php if ( '' !== $trx_id ) : ?>
 			<div class="bpm-metabox-trx-chip">
 				<strong>TrxID:</strong> <code class="bpm-metabox-trx-code"><?php echo esc_html( $trx_id ); ?></code>
 			</div>
 		<?php endif; ?>
 
-		<a href="<?php echo esc_url( $slip_url ); ?>" target="_blank" class="button button-primary bpm-metabox-btn-primary">
-			<svg class="bpm-metabox-svg" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
-			<?php esc_html_e( 'Print Thermal Slip (80mm)', 'bangladeshi-payments-mobile' ); ?>
+		<a href="<?php echo esc_url( $slip_url ); ?>" target="_blank" rel="noopener noreferrer" class="button button-primary bpm-metabox-btn-primary">
+			<svg class="bpm-metabox-svg" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+			<?php esc_html_e( 'Print 80mm Slip', 'bangladeshi-payments-mobile' ); ?>
 		</a>
 
-		<a href="<?php echo esc_url( $invoice_url ); ?>" target="_blank" class="button bpm-metabox-btn-secondary">
-			<svg class="bpm-metabox-svg" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
-			<?php esc_html_e( 'Print A4 Tax Invoice', 'bangladeshi-payments-mobile' ); ?>
+		<a href="<?php echo esc_url( $invoice_url ); ?>" target="_blank" rel="noopener noreferrer" class="button bpm-metabox-btn-secondary">
+			<svg class="bpm-metabox-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+			<?php esc_html_e( 'Print A4 Invoice', 'bangladeshi-payments-mobile' ); ?>
 		</a>
 	</div>
 	<?php
@@ -594,41 +703,47 @@ function bpm_render_edit_order_print_metabox( $post_or_order_object ) {
  */
 add_action( 'admin_init', 'bpm_handle_print_invoice_slip' );
 function bpm_handle_print_invoice_slip() {
-	if ( ! isset( $_GET['bpm_action'] ) || 'print_doc' !== $_GET['bpm_action'] ) {
+	if ( ! isset( $_GET['bpm_action'] ) || 'print_doc' !== sanitize_key( wp_unslash( $_GET['bpm_action'] ) ) ) {
 		return;
 	}
 
 	if ( ! current_user_can( 'manage_woocommerce' ) && ! current_user_can( 'manage_options' ) ) {
-		wp_die( esc_html__( 'Unauthorized access.', 'bangladeshi-payments-mobile' ) );
+		wp_die( esc_html__( 'You do not have permission to print this.', 'bangladeshi-payments-mobile' ) );
 	}
 
 	check_admin_referer( 'bpm_print_doc_action', 'bpm_print_nonce' );
 
-	$order_id = isset( $_GET['order_id'] ) ? absint( $_GET['order_id'] ) : 0;
-	$doc_type = isset( $_GET['doc_type'] ) && 'slip' === $_GET['doc_type'] ? 'slip' : 'invoice';
+	if ( ! function_exists( 'wc_get_order' ) ) {
+		wp_die( esc_html__( 'WooCommerce is not active.', 'bangladeshi-payments-mobile' ) );
+	}
+
+	$order_id = isset( $_GET['order_id'] ) ? absint( wp_unslash( $_GET['order_id'] ) ) : 0;
+	$raw_type = isset( $_GET['doc_type'] ) ? sanitize_key( wp_unslash( $_GET['doc_type'] ) ) : 'invoice';
+	$doc_type = ( 'slip' === $raw_type ) ? 'slip' : 'invoice';
 
 	$order = wc_get_order( $order_id );
-	if ( ! $order ) {
-		wp_die( esc_html__( 'Invalid Order ID.', 'bangladeshi-payments-mobile' ) );
+	if ( ! is_a( $order, 'WC_Order' ) ) {
+		wp_die( esc_html__( 'Order not found.', 'bangladeshi-payments-mobile' ) );
 	}
 
 	$store_info       = bpm_get_store_core_data();
-	$shop_name        = $store_info['name'];
-	$shop_phone       = $store_info['phone'];
-	$shop_address     = $store_info['address'];
-	$shop_logo        = $store_info['logo'];
-	$footer_note      = get_option( 'bpm_invoice_footer_note', '' );
+	$shop_name        = (string) $store_info['name'];
+	$shop_phone       = (string) $store_info['phone'];
+	$shop_address     = (string) $store_info['address'];
+	$shop_logo        = (string) $store_info['logo'];
+	$footer_note      = (string) get_option( 'bpm_invoice_footer_note', '' );
 	$slip_format      = get_option( 'bpm_slip_format', '80mm' );
-	$show_trx_details = get_option( 'bpm_invoice_show_trx_details', 'no' );
-	$show_barcode     = get_option( 'bpm_invoice_show_barcode', 'no' );
-	$show_signature   = get_option( 'bpm_invoice_show_signature', 'no' );
-	$auto_print       = get_option( 'bpm_invoice_autoprint', 'no' );
+	$show_trx_details = ( 'yes' === get_option( 'bpm_invoice_show_trx_details', 'no' ) );
+	$show_barcode     = ( 'yes' === get_option( 'bpm_invoice_show_barcode', 'no' ) );
+	$show_signature   = ( 'yes' === get_option( 'bpm_invoice_show_signature', 'no' ) );
+	$auto_print       = ( 'yes' === get_option( 'bpm_invoice_autoprint', 'no' ) );
 
-	$method_slug  = $order->get_payment_method();
-	$method_title = $order->get_payment_method_title();
-	$trx_id       = $order->get_meta( "_{$method_slug}_transaction_id", true );
-	$payer_phone  = $order->get_meta( "_{$method_slug}_phone", true );
+	$method_slug  = sanitize_key( (string) $order->get_payment_method() );
+	$method_title = (string) $order->get_payment_method_title();
+	$trx_id       = (string) $order->get_meta( "_{$method_slug}_transaction_id", true );
+	$payer_phone  = (string) $order->get_meta( "_{$method_slug}_phone", true );
 	$is_paid      = $order->is_paid();
+	$created      = $order->get_date_created();
 
 	$doc_title = ( 'slip' === $doc_type ) ? 'Slip-#' . $order_id : 'Invoice-#' . $order_id;
 	?>
@@ -682,7 +797,7 @@ function bpm_handle_print_invoice_slip() {
 				position: sticky;
 				top: 0;
 				z-index: 999;
-				box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+				box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
 			}
 
 			.bpm-no-print-title {
@@ -719,7 +834,6 @@ function bpm_handle_print_invoice_slip() {
 				stroke-linejoin: round;
 			}
 
-			/* A4 Canvas */
 			.bpm-a4-canvas {
 				max-width: 820px;
 				margin: 30px auto;
@@ -924,7 +1038,6 @@ function bpm_handle_print_invoice_slip() {
 				line-height: 1.45;
 			}
 
-			/* POS Thermal Canvas (80mm) */
 			.bpm-pos-canvas {
 				margin: 25px auto;
 				background: #ffffff;
@@ -1073,37 +1186,36 @@ function bpm_handle_print_invoice_slip() {
 			}
 		</style>
 	</head>
-	<body <?php echo ( 'yes' === $auto_print ) ? 'onload="window.print()"' : ''; ?>>
+	<body>
 		<div class="bpm-no-print">
-			<span class="bpm-no-print-title"><?php echo esc_html( $shop_name ); ?> &bull; <?php echo ( 'slip' === $doc_type ) ? '80mm Thermal Packing Slip' : 'Customer Tax Invoice'; ?></span>
-			<button type="button" class="bpm-btn-print" onclick="window.print()">
-				<svg class="bpm-print-btn-svg" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
-				<span><?php esc_html_e( 'Print Document', 'bangladeshi-payments-mobile' ); ?></span>
+			<span class="bpm-no-print-title"><?php echo esc_html( $shop_name ); ?> &bull; <?php echo ( 'slip' === $doc_type ) ? esc_html__( '80mm Slip', 'bangladeshi-payments-mobile' ) : esc_html__( 'Invoice', 'bangladeshi-payments-mobile' ); ?></span>
+			<button type="button" class="bpm-btn-print" id="bpm_trigger_print_btn">
+				<svg class="bpm-print-btn-svg" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+				<span><?php esc_html_e( 'Print (প্রিন্ট করুন)', 'bangladeshi-payments-mobile' ); ?></span>
 			</button>
 		</div>
 
 		<?php if ( 'slip' === $doc_type && 'a4' !== $slip_format ) : ?>
-			<!-- Thermal POS Receipt (80mm) -->
 			<div class="bpm-pos-canvas">
 				<div class="bpm-pos-header">
-					<?php if ( $shop_logo ) : ?>
+					<?php if ( '' !== $shop_logo ) : ?>
 						<img src="<?php echo esc_url( $shop_logo ); ?>" class="bpm-pos-logo" alt="Logo"><br>
 					<?php endif; ?>
 					<strong class="bpm-pos-brand"><?php echo esc_html( $shop_name ); ?></strong>
-					<?php if ( $shop_phone ) : ?>
-						<span class="bpm-pos-hotline">Hotline: <?php echo esc_html( $shop_phone ); ?></span><br>
+					<?php if ( '' !== $shop_phone ) : ?>
+						<span class="bpm-pos-hotline"><?php esc_html_e( 'Phone:', 'bangladeshi-payments-mobile' ); ?> <?php echo esc_html( $shop_phone ); ?></span><br>
 					<?php endif; ?>
 				</div>
 
 				<div class="bpm-pos-info">
 					<div class="bpm-pos-info-row">
-						<strong>Order: #<?php echo esc_html( $order_id ); ?></strong>
-						<span><?php echo esc_html( $order->get_date_created() ? $order->get_date_created()->date( 'd/m/Y' ) : '' ); ?></span>
+						<strong><?php esc_html_e( 'Order:', 'bangladeshi-payments-mobile' ); ?> #<?php echo esc_html( $order_id ); ?></strong>
+						<span><?php echo esc_html( $created ? $created->date( 'd/m/Y' ) : '' ); ?></span>
 					</div>
 					<div class="bpm-pos-ship-box">
-						<strong>Ship To:</strong><br>
+						<strong><?php esc_html_e( 'To:', 'bangladeshi-payments-mobile' ); ?></strong><br>
 						<?php echo esc_html( $order->get_formatted_billing_full_name() ); ?><br>
-						Phone: <strong><?php echo esc_html( $order->get_billing_phone() ); ?></strong><br>
+						<?php esc_html_e( 'Phone:', 'bangladeshi-payments-mobile' ); ?> <strong><?php echo esc_html( $order->get_billing_phone() ); ?></strong><br>
 						<?php echo esc_html( $order->get_billing_address_1() ); ?>, <?php echo esc_html( $order->get_billing_city() ); ?>
 					</div>
 				</div>
@@ -1111,9 +1223,9 @@ function bpm_handle_print_invoice_slip() {
 				<table class="bpm-pos-table">
 					<thead>
 						<tr>
-							<th style="text-align: left;">Item</th>
-							<th style="text-align: center;">Qty</th>
-							<th style="text-align: right;">Total</th>
+							<th style="text-align: left;"><?php esc_html_e( 'Item', 'bangladeshi-payments-mobile' ); ?></th>
+							<th style="text-align: center;"><?php esc_html_e( 'Qty', 'bangladeshi-payments-mobile' ); ?></th>
+							<th style="text-align: right;"><?php esc_html_e( 'Total', 'bangladeshi-payments-mobile' ); ?></th>
 						</tr>
 					</thead>
 					<tbody>
@@ -1129,24 +1241,24 @@ function bpm_handle_print_invoice_slip() {
 
 				<div class="bpm-pos-totals">
 					<div class="bpm-pos-totals-row">
-						<span>Subtotal:</span>
+						<span><?php esc_html_e( 'Subtotal:', 'bangladeshi-payments-mobile' ); ?></span>
 						<span><?php echo wp_kses_post( wc_price( $order->get_subtotal() ) ); ?></span>
 					</div>
 					<div class="bpm-pos-totals-row">
-						<span>Delivery:</span>
+						<span><?php esc_html_e( 'Delivery:', 'bangladeshi-payments-mobile' ); ?></span>
 						<span><?php echo wp_kses_post( wc_price( $order->get_shipping_total() ) ); ?></span>
 					</div>
 					<div class="bpm-pos-totals-row" style="font-weight: 700; border-top: 1px dotted #cbd5e1; padding-top: 4px; margin-top: 4px;">
-						<span>Total:</span>
+						<span><?php esc_html_e( 'Total:', 'bangladeshi-payments-mobile' ); ?></span>
 						<strong><?php echo wp_kses_post( wc_price( $order->get_total() ) ); ?></strong>
 					</div>
 
 					<?php if ( $show_trx_details ) : ?>
 						<div class="bpm-pos-totals-row" style="margin-top: 6px; padding-top: 4px; border-top: 1px dashed #cbd5e1;">
-							<span>Payment:</span>
+							<span><?php esc_html_e( 'Payment:', 'bangladeshi-payments-mobile' ); ?></span>
 							<span><?php echo esc_html( $method_title ); ?></span>
 						</div>
-						<?php if ( $trx_id ) : ?>
+						<?php if ( '' !== $trx_id ) : ?>
 							<div class="bpm-pos-totals-row">
 								<span>TrxID:</span>
 								<strong><?php echo esc_html( $trx_id ); ?></strong>
@@ -1155,74 +1267,73 @@ function bpm_handle_print_invoice_slip() {
 					<?php endif; ?>
 
 					<div class="bpm-pos-amount-due">
-						<span>DUE AMOUNT:</span>
-						<strong><?php echo $is_paid ? '৳0.00 (PAID)' : wp_kses_post( wc_price( $order->get_total() ) ); ?></strong>
+						<span><?php esc_html_e( 'DUE:', 'bangladeshi-payments-mobile' ); ?></span>
+						<strong><?php echo $is_paid ? esc_html__( '৳0.00 (PAID)', 'bangladeshi-payments-mobile' ) : wp_kses_post( wc_price( $order->get_total() ) ); ?></strong>
 					</div>
 				</div>
 
-				<?php if ( 'yes' === $show_barcode ) : ?>
+				<?php if ( $show_barcode ) : ?>
 					<div class="bpm-pos-barcode-wrap">
-						<?php echo bpm_generate_inline_barcode_svg( (string) $order_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+						<?php echo wp_kses( bpm_generate_inline_barcode_svg( (string) $order_id ), bpm_allowed_barcode_svg_tags() ); ?>
 					</div>
 				<?php endif; ?>
 
-				<?php if ( 'yes' === $show_signature ) : ?>
+				<?php if ( $show_signature ) : ?>
 					<div class="bpm-pos-sig-wrap">
-						<div class="bpm-pos-sig-col">Customer Signature</div>
-						<div class="bpm-pos-sig-col">Delivery Rider</div>
+						<div class="bpm-pos-sig-col"><?php esc_html_e( 'Customer Sign', 'bangladeshi-payments-mobile' ); ?></div>
+						<div class="bpm-pos-sig-col"><?php esc_html_e( 'Delivery Sign', 'bangladeshi-payments-mobile' ); ?></div>
 					</div>
 				<?php endif; ?>
 
-				<?php if ( $footer_note ) : ?>
+				<?php if ( '' !== trim( $footer_note ) ) : ?>
 					<p class="bpm-pos-footer-note"><?php echo esc_html( $footer_note ); ?></p>
 				<?php endif; ?>
 			</div>
 
 		<?php else : ?>
-			<!-- A4 Full Page Invoice -->
 			<div class="bpm-a4-canvas">
 				<div class="bpm-a4-header">
 					<div>
-						<?php if ( $shop_logo ) : ?>
+						<?php if ( '' !== $shop_logo ) : ?>
 							<img src="<?php echo esc_url( $shop_logo ); ?>" class="bpm-a4-logo" alt="Logo"><br>
 						<?php endif; ?>
 						<h2 class="bpm-a4-brand"><?php echo esc_html( $shop_name ); ?></h2>
 						<span class="bpm-a4-subtext"><?php echo esc_html( $shop_address ); ?></span><br>
-						<?php if ( $shop_phone ) : ?>
-							<span class="bpm-a4-subtext">Hotline: <?php echo esc_html( $shop_phone ); ?></span>
+						<?php if ( '' !== $shop_phone ) : ?>
+							<span class="bpm-a4-subtext"><?php esc_html_e( 'Phone:', 'bangladeshi-payments-mobile' ); ?> <?php echo esc_html( $shop_phone ); ?></span>
 						<?php endif; ?>
 					</div>
 					<div class="bpm-a4-header-right">
-						<h1 class="bpm-a4-title"><?php echo ( 'slip' === $doc_type ) ? 'PACKING SLIP' : 'TAX INVOICE'; ?></h1>
+						<h1 class="bpm-a4-title"><?php echo ( 'slip' === $doc_type ) ? esc_html__( 'SLIP', 'bangladeshi-payments-mobile' ) : esc_html__( 'INVOICE', 'bangladeshi-payments-mobile' ); ?></h1>
 						<span class="bpm-a4-order-id">#<?php echo esc_html( $order_id ); ?></span>
-						<span class="bpm-a4-date">Date: <?php echo esc_html( $order->get_date_created() ? $order->get_date_created()->date( 'F j, Y' ) : '' ); ?></span>
+						<span class="bpm-a4-date"><?php echo esc_html( $created ? $created->date( 'F j, Y' ) : '' ); ?></span>
 					</div>
 				</div>
 
 				<div class="bpm-a4-meta-row">
 					<div>
-						<strong class="bpm-a4-section-label">Customer & Delivery Info:</strong>
+						<strong class="bpm-a4-section-label"><?php esc_html_e( 'Customer Details:', 'bangladeshi-payments-mobile' ); ?></strong>
 						<div class="bpm-a4-cust-box">
 							<strong class="bpm-a4-cust-name"><?php echo esc_html( $order->get_formatted_billing_full_name() ); ?></strong>
 							<?php echo esc_html( $order->get_billing_address_1() ); ?><br>
 							<?php echo esc_html( $order->get_billing_city() ); ?> - <?php echo esc_html( $order->get_billing_postcode() ); ?><br>
-							Phone: <strong><?php echo esc_html( $order->get_billing_phone() ); ?></strong>
+							<?php esc_html_e( 'Phone:', 'bangladeshi-payments-mobile' ); ?> <strong><?php echo esc_html( $order->get_billing_phone() ); ?></strong>
 						</div>
 					</div>
 
 					<?php if ( $show_trx_details ) : ?>
 					<div class="bpm-a4-header-right">
-						<strong class="bpm-a4-section-label">Payment Breakdown:</strong>
+						<strong class="bpm-a4-section-label"><?php esc_html_e( 'Payment Info:', 'bangladeshi-payments-mobile' ); ?></strong>
 						<div class="bpm-a4-payment-box">
-							Gateway: <strong><?php echo esc_html( $method_title ); ?></strong><br>
-							<?php if ( $trx_id ) : ?>
+							<?php esc_html_e( 'Method:', 'bangladeshi-payments-mobile' ); ?> <strong><?php echo esc_html( $method_title ); ?></strong><br>
+							<?php if ( '' !== $trx_id ) : ?>
 								TrxID: <code class="bpm-a4-trx-code"><?php echo esc_html( $trx_id ); ?></code><br>
 							<?php endif; ?>
-							<?php if ( $payer_phone ) : ?>
-								Sender: <strong><?php echo esc_html( $payer_phone ); ?></strong><br>
+							<?php if ( '' !== $payer_phone ) : ?>
+								<?php esc_html_e( 'Sender:', 'bangladeshi-payments-mobile' ); ?> <strong><?php echo esc_html( $payer_phone ); ?></strong><br>
 							<?php endif; ?>
-							Verification: <span class="<?php echo $is_paid ? 'bpm-badge-paid' : 'bpm-badge-due'; ?>">
-								<?php echo $is_paid ? 'PAID IN FULL' : 'CASH ON DELIVERY (DUE)'; ?>
+							<?php esc_html_e( 'Status:', 'bangladeshi-payments-mobile' ); ?> <span class="<?php echo $is_paid ? 'bpm-badge-paid' : 'bpm-badge-due'; ?>">
+								<?php echo $is_paid ? esc_html__( 'PAID', 'bangladeshi-payments-mobile' ) : esc_html__( 'COD / DUE', 'bangladeshi-payments-mobile' ); ?>
 							</span>
 						</div>
 					</div>
@@ -1232,10 +1343,10 @@ function bpm_handle_print_invoice_slip() {
 				<table class="bpm-a4-table">
 					<thead>
 						<tr>
-							<th>Item Description</th>
-							<th style="width: 80px; text-align: center;">Qty</th>
-							<th style="width: 120px; text-align: right;">Unit Price</th>
-							<th style="width: 120px; text-align: right;">Total</th>
+							<th><?php esc_html_e( 'Item', 'bangladeshi-payments-mobile' ); ?></th>
+							<th style="width: 80px; text-align: center;"><?php esc_html_e( 'Qty', 'bangladeshi-payments-mobile' ); ?></th>
+							<th style="width: 120px; text-align: right;"><?php esc_html_e( 'Price', 'bangladeshi-payments-mobile' ); ?></th>
+							<th style="width: 120px; text-align: right;"><?php esc_html_e( 'Total', 'bangladeshi-payments-mobile' ); ?></th>
 						</tr>
 					</thead>
 					<tbody>
@@ -1250,40 +1361,56 @@ function bpm_handle_print_invoice_slip() {
 					</tbody>
 					<tfoot>
 						<tr>
-							<td colspan="3" class="bpm-a4-total-label">Subtotal:</td>
+							<td colspan="3" class="bpm-a4-total-label"><?php esc_html_e( 'Subtotal:', 'bangladeshi-payments-mobile' ); ?></td>
 							<td class="bpm-a4-total-val"><?php echo wp_kses_post( wc_price( $order->get_subtotal() ) ); ?></td>
 						</tr>
 						<tr>
-							<td colspan="3" class="bpm-a4-total-label">Delivery Fee:</td>
+							<td colspan="3" class="bpm-a4-total-label"><?php esc_html_e( 'Delivery:', 'bangladeshi-payments-mobile' ); ?></td>
 							<td class="bpm-a4-total-val"><?php echo wp_kses_post( wc_price( $order->get_shipping_total() ) ); ?></td>
 						</tr>
 						<tr>
-							<td colspan="3" class="bpm-a4-grand-total bpm-a4-total-label">Grand Total:</td>
+							<td colspan="3" class="bpm-a4-grand-total bpm-a4-total-label"><?php esc_html_e( 'Total:', 'bangladeshi-payments-mobile' ); ?></td>
 							<td class="bpm-a4-grand-total bpm-a4-grand-total-val"><?php echo wp_kses_post( wc_price( $order->get_total() ) ); ?></td>
 						</tr>
 					</tfoot>
 				</table>
 
-				<?php if ( 'yes' === $show_barcode ) : ?>
+				<?php if ( $show_barcode ) : ?>
 					<div class="bpm-a4-barcode-wrap">
-						<?php echo bpm_generate_inline_barcode_svg( (string) $order_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+						<?php echo wp_kses( bpm_generate_inline_barcode_svg( (string) $order_id ), bpm_allowed_barcode_svg_tags() ); ?>
 					</div>
 				<?php endif; ?>
 
-				<?php if ( 'yes' === $show_signature ) : ?>
+				<?php if ( $show_signature ) : ?>
 					<div class="bpm-a4-sig-wrap">
-						<div class="bpm-a4-sig-col">Customer Signature</div>
-						<div class="bpm-a4-sig-col">Authorized Signatory</div>
+						<div class="bpm-a4-sig-col"><?php esc_html_e( 'Customer Sign', 'bangladeshi-payments-mobile' ); ?></div>
+						<div class="bpm-a4-sig-col"><?php esc_html_e( 'Authorized Sign', 'bangladeshi-payments-mobile' ); ?></div>
 					</div>
 				<?php endif; ?>
 
-				<?php if ( $footer_note ) : ?>
+				<?php if ( '' !== trim( $footer_note ) ) : ?>
 					<div class="bpm-a4-footer-note">
 						<?php echo esc_html( $footer_note ); ?>
 					</div>
 				<?php endif; ?>
 			</div>
 		<?php endif; ?>
+
+		<script>
+		document.addEventListener('DOMContentLoaded', function() {
+			var btn = document.getElementById('bpm_trigger_print_btn');
+			if (btn) {
+				btn.addEventListener('click', function() {
+					window.print();
+				});
+			}
+			<?php if ( $auto_print ) : ?>
+			setTimeout(function() {
+				window.print();
+			}, 150);
+			<?php endif; ?>
+		});
+		</script>
 	</body>
 	</html>
 	<?php
