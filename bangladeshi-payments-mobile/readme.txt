@@ -3,8 +3,8 @@ Contributors: nahian91
 Donate link: https://www.supportkori.com/nahian28
 Tags: woocommerce, bkash, nagad, rocket, bangladesh
 Requires at least: 5.6
-Tested up to: 7.1
-Stable tag: 1.6.2
+Tested up to: 7.2
+Stable tag: 1.6.3
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -103,13 +103,17 @@ For support or bug reports:
 - Phone: +8801686195607
 
 == Installation ==
-1. Upload the plugin files to `/wp-content/plugins/bangladeshi-payments-mobile/` or install through the WordPress plugins screen.
-2. Activate the plugin in **Plugins**.
-3. Go to **BD Payments** in the WordPress admin to configure gateways, checkout rules, and print options.
+1. Ensure **WooCommerce** is installed and activated.
+2. Upload the plugin files to `/wp-content/plugins/bangladeshi-payments-mobile/` or install through the WordPress plugins screen.
+3. Activate the plugin in **Plugins**.
+4. Go to **BD Payments** in the WordPress admin to configure gateways, checkout rules, and print options.
 
 == Frequently Asked Questions ==
 = Which payment methods are supported? =
 Supports **bKash**, **Nagad**, **Rocket**, and **Upay**.
+
+= Is WooCommerce required? =
+Yes, WooCommerce must be installed and active before activating this plugin.
 
 = Can I require advance delivery fees for COD? =
 Yes, the Advance COD module lets you configure upfront delivery fee collection.
@@ -124,6 +128,9 @@ Yes, you can print 80mm thermal slips and A4 invoices from WooCommerce orders.
 Yes, the plugin declares compatibility with WooCommerce High-Performance Order Storage.
 
 == Changelog ==
+= 1.6.3 =
+- Added WooCommerce dependency declaration (`Requires Plugins: woocommerce`) and synced plugin version constants.
+
 = 1.6.1 =
 - Updated plugin display name and removed promotional phrasing to follow directory guidelines.
 - Added Screenshots section and updated external service disclosures.

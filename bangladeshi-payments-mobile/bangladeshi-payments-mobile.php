@@ -3,7 +3,7 @@
  * Plugin Name: Bangladeshi Payments Mobile
  * Plugin URI: https://devnahian.com/bangladeshi-payments-mobile/
  * Description: The ultimate enterprise WooCommerce MFS payment gateway for bKash, Nagad, Rocket, and Upay featuring offline QR codes, Advance COD fraud protection, thermal POS invoicing, and WhatsApp sales tools.
- * Version: 1.6.2
+ * Version: 1.6.3
  * Author: Abdullah Nahian
  * Author URI: https://devnahian.com
  * Text Domain: bangladeshi-payments-mobile
@@ -14,6 +14,7 @@
  * Requires PHP: 7.4
  * WC requires at least: 5.0
  * WC tested up to: 9.3
+ * Requires Plugins: woocommerce
  *
  * @package Bangladeshi_Payments_Mobile
  */
@@ -24,10 +25,144 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Define core constants.
-define( 'BPM_VERSION', '1.6' );
+define( 'BPM_VERSION', '1.6.3' );
 define( 'BPM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'BPM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'BPM_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );
+
+/**
+ * Helper to verify WooCommerce is installed and active (supports single-site & multisite).
+ *
+ * @param bool $network_wide Whether checking for network activation.
+ * @return bool
+ */
+function bpm_is_woocommerce_active( $network_wide = false ) {
+	if ( ! function_exists( 'is_plugin_active' ) ) {
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+	}
+
+	$wc_file = 'woocommerce/woocommerce.php';
+
+	if ( is_multisite() ) {
+		if ( $network_wide && function_exists( 'is_plugin_active_for_network' ) ) {
+			return is_plugin_active_for_network( $wc_file );
+		}
+		return is_plugin_active( $wc_file ) || ( function_exists( 'is_plugin_active_for_network' ) && is_plugin_active_for_network( $wc_file ) );
+	}
+
+	return is_plugin_active( $wc_file ) || class_exists( 'WooCommerce' );
+}
+
+/**
+ * Remove the Activate button/link and checkbox for this plugin on plugins.php when WooCommerce is inactive.
+ */
+add_action( 'admin_footer-plugins.php', 'bpm_remove_activate_button_without_wc' );
+add_action( 'admin_footer-plugins-network.php', 'bpm_remove_activate_button_without_wc' );
+function bpm_remove_activate_button_without_wc() {
+	if ( ! current_user_can( 'activate_plugins' ) ) {
+		return;
+	}
+
+	if ( bpm_is_woocommerce_active( is_network_admin() ) ) {
+		return;
+	}
+
+	$slug = esc_js( BPM_PLUGIN_BASENAME );
+	?>
+	<script>
+	(function() {
+		var pluginFile = '<?php echo $slug; ?>';
+		var row = document.querySelector('tr[data-plugin="' + pluginFile + '"]');
+		if (!row) {
+			var input = document.querySelector('input[type="checkbox"][value="' + pluginFile + '"]');
+			if (input) {
+				row = input.closest('tr');
+			}
+		}
+		if (!row) {
+			return;
+		}
+
+		var activateSpan = row.querySelector('.row-actions .activate');
+		if (activateSpan) {
+			activateSpan.remove();
+		}
+
+		row.querySelectorAll('.row-actions a').forEach(function(link) {
+			var href = link.getAttribute('href') || '';
+			if (href.indexOf('action=activate') !== -1) {
+				var wrapper = link.closest('span');
+				if (wrapper && wrapper.parentNode && wrapper.parentNode.classList.contains('row-actions')) {
+					wrapper.remove();
+				} else {
+					link.remove();
+				}
+			}
+		});
+
+		var checkbox = row.querySelector('th.check-column input[type="checkbox"]');
+		if (checkbox) {
+			checkbox.remove();
+		}
+	})();
+	</script>
+	<?php
+}
+
+/**
+ * Silently keep the plugin deactivated if someone bypasses the UI via direct URL or bulk action.
+ */
+add_action( 'admin_init', 'bpm_guard_direct_activation_without_wc', 1 );
+function bpm_guard_direct_activation_without_wc() {
+	if ( ! is_admin() || ! current_user_can( 'activate_plugins' ) ) {
+		return;
+	}
+
+	if ( bpm_is_woocommerce_active( is_network_admin() ) ) {
+		return;
+	}
+
+	if ( ! function_exists( 'is_plugin_active' ) ) {
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+	}
+
+	if ( is_plugin_active( BPM_PLUGIN_BASENAME ) ) {
+		deactivate_plugins( BPM_PLUGIN_BASENAME, true, is_network_admin() );
+	}
+}
+
+// Freemius SDK.
+if ( ! function_exists( 'bpm_fs' ) ) {
+	function bpm_fs() {
+		global $bpm_fs;
+
+		if ( ! isset( $bpm_fs ) ) {
+			require_once dirname( __FILE__ ) . '/freemius/start.php';
+
+			$bpm_fs = fs_dynamic_init(
+				array(
+					'id'             => '16934',
+					'slug'           => 'bangladeshi-payments-mobile',
+					'type'           => 'plugin',
+					'public_key'     => 'pk_ff1bb6ab2d17aaed18d152b447c88',
+					'is_premium'     => false,
+					'has_addons'     => false,
+					'has_paid_plans' => false,
+					'menu'           => array(
+						'slug'    => 'bangladeshi-payments-mobile',
+						'account' => false,
+						'support' => false,
+					),
+				)
+			);
+		}
+
+		return $bpm_fs;
+	}
+
+	bpm_fs();
+	do_action( 'bpm_fs_loaded' );
+}
 
 /**
  * Declare High-Performance Order Storage (HPOS) Compatibility.
@@ -49,6 +184,10 @@ add_filter( 'plugin_action_links_' . BPM_PLUGIN_BASENAME, 'bpm_settings_link' );
 function bpm_settings_link( $links ) {
 	if ( ! is_array( $links ) ) {
 		return array();
+	}
+
+	if ( ! bpm_is_woocommerce_active() ) {
+		return $links;
 	}
 
 	$settings_link = sprintf(
@@ -124,7 +263,7 @@ add_action( 'plugins_loaded', 'bpm_init_plugin', 15 );
 function bpm_init_plugin() {
 	load_plugin_textdomain( 'bangladeshi-payments-mobile', false, dirname( BPM_PLUGIN_BASENAME ) . '/languages' );
 
-	if ( ! class_exists( 'WC_Payment_Gateway' ) ) {
+	if ( ! bpm_is_woocommerce_active() || ! class_exists( 'WC_Payment_Gateway' ) ) {
 		add_action( 'admin_notices', 'bpm_woocommerce_missing_notice' );
 		return;
 	}
